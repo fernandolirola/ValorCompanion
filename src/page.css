@@ -79,8 +79,6 @@ body:not(.vn) .icard > .vc-g { position: absolute; left: 6px; right: 6px; bottom
 body:not(.vn) .icard:has(> .vc-g) > .il { padding-bottom: 40px; }
 .mkc-p[data-vcu]::before { content: attr(data-vcu); display: block; color: #6fe39a; font: 700 12px/16px var(--font-body, system-ui), sans-serif; }
 
-/* Selo do herói: na reserva troca o número do jogo e fica embaixo do Poder, na equipe fica sobre o retrato. */
-.agc:has(> .vc-p) > .agc-pot { visibility: hidden; }
-.agc > .vc-p.at { left: 6px; top: 30px; padding: 0 4px; font-size: 11px; line-height: 15px; letter-spacing: -0.3px; }
-.pcard, .tmc { position: relative; }
-.pcard > .vc-p.at, .tmc > .vc-p.at { left: 6px; top: 6px; padding: 0 4px; font-size: 11px; line-height: 15px; letter-spacing: -0.3px; }
+/* Selo do herói sobre o retrato da equipe. */
+.tmc { position: relative; }
+.tmc > .vc-p.at { left: 6px; top: 6px; padding: 0 4px; font-size: 11px; line-height: 15px; letter-spacing: -0.3px; }

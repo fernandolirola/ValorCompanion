@@ -5,7 +5,7 @@ Extensão de Chrome para o [VALOR IDLE](https://valoridle.com.br). Mostra se um 
 ## O que faz
 
 - **Itens**: qualidade, faixa de cada atributo e nota por função. Filtros destacam o que você procura.
-- **Heróis**: Potencial no cartão.
+- **Heróis**: Potencial nas telas em que o jogo não mostra.
 - **Conselhos**: onde farmar, quem treinar e o que equipar, refinar ou vender. Usa as builds de mapa do jogo para as habilidades.
 - **Aplicar conselhos**: clica por você para trocar heróis, itens, pets e habilidades. O botão Desfazer volta a equipe para como estava.
 - **Simular batalhas**: testa equipe e habilidades no mapa, na Torre, nas masmorras e na Travessia.

@@ -82,15 +82,11 @@ export function itemOf(el: HTMLElement, save: Map<number, Item>): Item | null {
   return parseItem(s.title, r, s.lines);
 }
 
-export const HEROES = '.agc, .tmc, .pcard, .fg-ic[data-tip^="pot:"], .im-top';
+/** Onde o jogo não mostra o Potencial: na equipe da aba Heróis e na Forja. Na barra da equipe, ele aparece ao passar o mouse. */
+export const HEROES = '.tmc, .fg-ic[data-tip^="pot:"]';
 
-/** O Potencial que o jogo mostra ou, na Forja e na equipe, o calculado do save. */
 export function potentialOf(el: HTMLElement, heroes: Hero[]): number | null {
-  const chip = el.querySelector(".agc-pot, .pc-pot"), id = Number(/^pot:(\d+)$/.exec(el.dataset.tip ?? "")?.[1] ?? (el.matches(".tmc") ? el.dataset.id : NaN));
-  const line = el.matches(".im-top") ? /^Potencial (\d+)$/.exec([...el.querySelectorAll(".lines > li")].map(text).find((t) => t.startsWith("Potencial")) ?? "")?.[1] : null;
-  const shown = chip ? text(chip) : line;
-  if (shown) return Number(shown);
-  const hero = heroes.find((h) => h.id === id);
+  const id = Number(el.matches(".tmc") ? el.dataset.id : el.dataset.tip!.slice(4)), hero = heroes.find((h) => h.id === id);
   return hero ? potential(hero) : null;
 }
 

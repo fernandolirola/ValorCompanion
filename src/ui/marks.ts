@@ -34,9 +34,7 @@ function heroBadge(el: HTMLElement, pot: number | null) {
   const t = tierOf(pot), label = el.matches(".fg-ic") ? String(pot) : `${pot} ${t.name}`;
   if (old?.textContent === label) return;
   old?.remove();
-  const b = h("i", { className: "vc-q vc-p", style: `--vc:${t.color}` }, label), chip = el.querySelector(".rchip");
-  if (chip) chip.after(b);
-  else { b.classList.add("at"); el.append(b); }
+  el.append(h("i", { className: "vc-q vc-p at", style: `--vc:${t.color}` }, label));
 }
 
 export function paintHeroes(show: boolean, cards: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>(HEROES)) {

@@ -72,7 +72,7 @@ Os botões Fases, Equipe, Habilidades, Torre, Masmorras e Travessia lutam com o 
 `node tools/test-roles.mjs notas|conjuntos|herois` mede cada um na batalha simulada. São heróis Lendários de nível 90, um por função, nas fases 150 e 156 do Normal.
 - **Itens 100 Perfeito** tiveram nota de função entre 39 e 92. O melhor kit venceu o pior por 7,5% (Amplificador) a 28,1% (Tanque) de força da equipe. A qualidade mede a sorte no sorteio, e a nota de função mede se os atributos servem para o herói.
 - **Conjuntos de 6 peças** mudaram a força de -13,7% a +20,6% com os mesmos atributos. Os melhores foram Colosso e Bastião no Tanque, Sagrado no Curandeiro, no Amplificador e no DPS, e Hidra no Supressor.
-- **Herói**: o selo mostra o Potencial do jogo. Os cinco sorteios de Potencial mais alto venceram os cinco mais baixos por 0,6% a 5,5%.
+- **Herói**: o selo mostra o Potencial só onde o jogo não mostra, na equipe da aba Heróis e na Forja. Os cinco sorteios de Potencial mais alto venceram os cinco mais baixos por 0,6% a 5,5%.
 - São 14 sorteios e 8 lutas por medida, então diferenças de poucos pontos podem ser acaso.
 
 ### Conferência com contas sorteadas
