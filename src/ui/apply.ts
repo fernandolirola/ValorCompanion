@@ -1,4 +1,5 @@
 import type { Kept, Save } from "../advice";
+import { alive } from "../alive";
 import { confirmed, planAdvice, type Plan, type Step } from "../apply";
 import { planTo, snapshot, type Before } from "../goto";
 import { h } from "./dom";
@@ -36,7 +37,7 @@ export function makeApply({ game, redraw, before, keep, kept }: Deps) {
     paint();
     redraw();
   };
-  const halted = () => stopped;
+  const halted = () => stopped ||= !alive();
   /** Só oferece desfazer enquanto a equipe ainda está diferente da guardada. */
   const canUndo = () => {
     const s = game(), was = before();
@@ -49,7 +50,7 @@ export function makeApply({ game, redraw, before, keep, kept }: Deps) {
   async function click(step: Step): Promise<boolean> {
     for (const [i, at] of step.clicks.entries()) {
       const el = await wait(() => document.querySelector<HTMLElement>(at), FIND, halted);
-      if (!el || stopped) return false;
+      if (!el || halted()) return false;
       el.click();
       // O jogo refaz a janela quando aceita o último clique.
       if (i === step.clicks.length - 1 && !(await wait(() => !el.isConnected, FIND, () => false))) return false;
@@ -69,7 +70,7 @@ export function makeApply({ game, redraw, before, keep, kept }: Deps) {
       if (!total) { say(job.none + lost); return; }
       if (!job.undo) keep(snapshot(save, plan.end));
       for (const step of plan.steps) {
-        if (stopped) break;
+        if (halted()) break;
         say(`${done + 1} de ${total}: ${step.label}`);
         if (!(await click(step))) { if (!stopped) end = `Parei em "${step.label}": o jogo não aceitou o clique. ${done} de ${total} feitos.`; break; }
         done++;

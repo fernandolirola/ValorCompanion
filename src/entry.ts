@@ -7,6 +7,7 @@ import { cleanTargets } from "./market";
 import { makePrices } from "./prices";
 import { teamOf } from "./team";
 import type { Kept } from "./advice";
+import { alive, store } from "./alive";
 import { savedAccount, savedGame, savedItems } from "./save";
 import { CARDS, HEROES, itemOf } from "./scan";
 import { h } from "./ui/dom";
@@ -22,10 +23,10 @@ const DEFAULTS: Options = { marks: true, tips: true, dim: true, sound: true, ale
 
 async function start() {
   const saved = await chrome.storage.local.get(["opt", "rules", "targets", "seen", "prices", "history", "before", "aims", "kept"]);
-  const prices = makePrices(saved.prices, (rows) => void chrome.storage.local.set({ prices: rows })), history = cleanHistory(saved.history), undo = cleanBefore(saved.before), aims = cleanAims(saved.aims);
-  const saveAims = (a: Aim[]) => { aims[savedAccount()] = a; void chrome.storage.local.set({ aims }); };
-  const keep = (b: Before | null) => { if (b) undo[savedAccount()] = b; else delete undo[savedAccount()]; void chrome.storage.local.set({ before: undo }); };
-  const kept = (saved.kept ?? {}) as Record<string, Kept>, saveKept = (k: Kept) => { kept[savedAccount()] = { ...kept[savedAccount()], ...k }; void chrome.storage.local.set({ kept }); };
+  const prices = makePrices(saved.prices, (rows) => store({ prices: rows })), history = cleanHistory(saved.history), undo = cleanBefore(saved.before), aims = cleanAims(saved.aims);
+  const saveAims = (a: Aim[]) => { aims[savedAccount()] = a; store({ aims }); };
+  const keep = (b: Before | null) => { if (b) undo[savedAccount()] = b; else delete undo[savedAccount()]; store({ before: undo }); };
+  const kept = (saved.kept ?? {}) as Record<string, Kept>, saveKept = (k: Kept) => { kept[savedAccount()] = { ...kept[savedAccount()], ...k }; store({ kept }); };
   const state: State = { opt: { ...DEFAULTS, ...(saved.opt as Partial<Options>) }, rules: cleanRules(saved.rules), targets: cleanTargets(saved.targets) };
 
   const host = h("div", { id: "valorcompanion" }), root = host.attachShadow({ mode: "open" });
@@ -47,10 +48,10 @@ async function start() {
   const changed = () => {
     scan();
     clearTimeout(writing);
-    writing = window.setTimeout(() => void chrome.storage.local.set({ opt: state.opt, rules: state.rules, targets: state.targets }), 300);
+    writing = window.setTimeout(() => store({ opt: state.opt, rules: state.rules, targets: state.targets }), 300);
   };
   const sniper = makeSniper({
-    seen: Array.isArray(saved.seen) ? saved.seen.map(String) : [], save: (seen) => void chrome.storage.local.set({ seen }),
+    seen: Array.isArray(saved.seen) ? saved.seen.map(String) : [], save: (seen) => store({ seen }),
     sound: () => state.opt.sound, editing: () => ui.editing(),
   });
   const guide = makeGuide(), notice = makeNotice(), ready = makeAlerts();
@@ -59,7 +60,8 @@ async function start() {
   document.body.append(host);
   // O jogo tem atalhos de teclado; o que se digita no painel fica no painel.
   for (const ev of ["keydown", "keyup", "keypress"]) host.addEventListener(ev, (e) => e.stopPropagation());
-  document.addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && e.code === "KeyQ") { e.preventDefault(); ui.toggle(); } });
+  const life = new AbortController(), { signal } = life;
+  document.addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && e.code === "KeyQ") { e.preventDefault(); ui.toggle(); } }, { signal });
 
   let over: Element | null = null;
   const hide = () => { over = null; tip.classList.remove("on"); };
@@ -75,7 +77,7 @@ async function start() {
     tip.classList.add("on");
     // A dica do jogo pode abrir depois da nossa.
     requestAnimationFrame(() => { if (over === el) place(tip, el, e.clientX); });
-  });
+  }, { signal });
   document.addEventListener("pointerdown", hide, true);
   document.documentElement.addEventListener("pointerleave", hide);
   addEventListener("scroll", hide, true);
@@ -83,10 +85,11 @@ async function start() {
   let queued = 0;
   const later = () => { queued ||= window.setTimeout(() => {
     queued = 0;
+    if (signal.aborted) return;
     if (over && !over.isConnected) hide();
     if (!document.hidden) scan();
   }, 1000); };
-  new MutationObserver((list) => {
+  const watch = new MutationObserver((list) => {
     // Roda antes de o navegador desenhar, então o selo não pisca quando o jogo refaz o painel.
     const fresh = new Set<HTMLElement>(), heroes = new Set<HTMLElement>();
     for (const m of list) for (const n of m.addedNodes) if (n instanceof HTMLElement && !n.matches(".vc-q, .vc-l, .vc-g")) {
@@ -102,8 +105,9 @@ async function start() {
     guide.mark();
     // O save chega ao disco depois da tela; a passada geral corrige o que ficou para trás.
     later();
-  }).observe(document.body, { childList: true, subtree: true });
-  document.addEventListener("visibilitychange", later);
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("visibilitychange", later, { signal });
 
   let read: ReturnType<typeof savedGame> = null;
   const follow = () => {
@@ -113,9 +117,17 @@ async function start() {
     const { opt } = state, on = { chest: opt.alerts, bag: opt.bag, boost: opt.boost };
     const news = ready(game).filter((n) => on[n.kind]).map((n) => n.text), days = record(history[savedAccount()] ?? [], game);
     if (news.length) notice.show(news, opt.sound);
-    if (days) { history[savedAccount()] = days; void chrome.storage.local.set({ history }); ui.tick(); }
+    if (days) { history[savedAccount()] = days; store({ history }); ui.tick(); }
   };
-  setInterval(follow, 5000);
+  const following = setInterval(follow, 5000);
+  // A cópia antiga não consegue mais salvar nem simular, então se desliga.
+  const checking = setInterval(() => {
+    if (alive()) return;
+    clearInterval(checking); clearInterval(following); clearTimeout(writing);
+    life.abort(); watch.disconnect(); guide.stop(); hide();
+    for (const el of [ui.button, ui.panel, sniper.box, root.querySelector("iframe")]) el?.remove();
+    notice.show(["ValorCompanion recarregado. Aperte F5 no jogo."], false);
+  }, 1000);
   follow();
   later();
 }

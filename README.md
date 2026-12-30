@@ -14,9 +14,9 @@ Extensão de Chrome para o [VALOR IDLE](https://valoridle.com.br). Mostra se um 
 
 ## Como instalar
 
-1. Baixe o zip na página de [Releases](https://github.com/fernandolirola/ValorCompanion/releases) e extraia em uma pasta.
+1. Baixe o arquivo `ValorCompanion-….zip` na página de [Releases](https://github.com/fernandolirola/ValorCompanion/releases) e extraia em uma pasta.
 2. Abra `chrome://extensions` e ligue o **Modo do desenvolvedor**.
-3. Clique em **Carregar sem compactação** e escolha a pasta.
+3. Clique em **Carregar sem compactação** e escolha a pasta extraída, a que tem o arquivo `manifest.json`.
 4. Recarregue o jogo e clique na estrela no canto inferior esquerdo, ou aperte `Alt+Q`.
 
 ## Antes de usar
@@ -33,6 +33,6 @@ npm run build
 npm test
 ```
 
-A extensão pronta fica em `dist`. `npm run check` compara as tabelas com o código atual do jogo.
+Carregue no Chrome a pasta `dist`, criada pelo build. `npm run check` compara as tabelas com o código atual do jogo.
 
 made by zezaovlr

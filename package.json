@@ -1,13 +1,13 @@
 {
   "name": "valorcompanion",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node build.mjs",
     "test": "node tests/run.mjs",
-    "e2e": "node tests/e2e.mjs && node tests/e2e-market.mjs && node tests/e2e-advice.mjs && node tests/e2e-extra.mjs && node tests/e2e-phone.mjs && node tests/e2e-apply.mjs && node tests/e2e-apply-pet.mjs && node tests/e2e-goals.mjs && node tests/e2e-heroes.mjs && node tests/e2e-sim.mjs",
+    "e2e": "node tests/e2e.mjs && node tests/e2e-market.mjs && node tests/e2e-advice.mjs && node tests/e2e-extra.mjs && node tests/e2e-phone.mjs && node tests/e2e-apply.mjs && node tests/e2e-apply-pet.mjs && node tests/e2e-goals.mjs && node tests/e2e-heroes.mjs && node tests/e2e-reload.mjs && node tests/e2e-sim.mjs",
     "check": "node tools/check-game.mjs",
     "typecheck": "tsc --noEmit"
   },
