@@ -5,7 +5,7 @@ import type { Day } from "../history";
 import { parsePrice } from "../market";
 import { known, nameOf } from "../power";
 import { teamOf } from "../team";
-import { h, icon } from "./dom";
+import { closeButton, h } from "./dom";
 
 type Deps = { game: () => Save | null; days: () => Day[]; aims: () => Aim[]; save: (a: Aim[]) => void };
 const TIP = "Conta com o jogo aberto na fase atual. Poder e fase seguem o crescimento da última semana.";
@@ -20,7 +20,7 @@ export function makeGoals({ game, days, aims, save }: Deps) {
     list.replaceChildren(...(s ? aims() : []).map((aim) => {
       const p = progress(aim, s!, power, days());
       return h("div", { className: "goal" }, h("span", {}, p.title), h("b", { title: TIP }, p.done ? "Feita" : p.hours != null ? showTime(p.hours) : ""),
-        h("button", { className: "btn x sq", type: "button", "aria-label": `Excluir meta: ${p.title}`, onclick: () => { save(aims().filter((x) => x.id !== aim.id)); refresh(); } }, icon("close")),
+        closeButton(`Excluir meta: ${p.title}`, () => { save(aims().filter((x) => x.id !== aim.id)); refresh(); }),
         h("progress", { max: 1, value: p.part, "aria-label": p.title }), p.note && h("small", {}, p.note));
     }));
   }

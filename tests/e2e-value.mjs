@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed, tab } from "../tools/fixtures.mjs";
+import { quietSeed, tab } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 1400, height: 1000 } });
 page.setDefaultTimeout(8000);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" });
-await seed(page);
+await quietSeed(page);
 await page.waitForFunction(() => window.__vi.MKT.loaded && !window.__vi.MKT.busy);
 await page.evaluate(async () => {
   const V = window.__vi; V.MK.REI_LV = 1; V.S.gold = 1e9;
@@ -55,5 +54,14 @@ await act("mkTab", { v: "hist" }); await act("mkHist"); await page.locator(".mkh
 await tab(page, "itens"); await page.waitForTimeout(800);
 await page.evaluate(() => { const V = window.__vi; V.itemModal(V.S.items.at(-1).id); });
 await page.locator("#modal .vc-m", { hasText: "Você pagou" }).waitFor(); assert.match(await page.locator("#modal .vc-m").innerText(), /Preço estimado/); await shot("janela"); console.log("ok janela do item");
+// O servidor de mentira não tem vendas, então o teste responde no lugar dele: vendas pela metade do preço pedido.
+await close(); await tab(page, "mercado"); await act("mkTab", { v: "sell" });
+const mine = await page.evaluate(() => window.__vi.S.items.filter((i) => i.r === 4 && i.s !== "idolo" && !i.eq && !i.lk && !i.vs).slice(0, 2).map((i) => String(i.id)));
+const asked = async (id) => { await act("mkSell", { kind: "item", id }); const box = page.locator("#modal .vc-m", { hasText: "Preço estimado" }); await box.waitFor(); const t = await box.innerText(); return Number(/Preço estimado\s*([\d,.]+)K/.exec(t)[1].replace(",", ".")) * 1000; };
+const first = await asked(mine[1]); await close(); const raw = await asked(mine[0]);
+await page.evaluate((med) => { const V = window.__vi, e = V.MKT.sell; for (const k in V.MKT.sug) delete V.MKT.sug[k]; V.MKT.sug[`${e.kind}:${e.id}:${e.cur}`] = { sold: { ok: true, med, n: 12, sellers: 6, lo: med * 0.8, hi: med * 1.3, lvl: 1 } }; }, Math.round(raw / 2));
+await act("mkSell", { kind: "item", id: mine[0] }); await page.locator("#modal .mk-sug-h", { hasText: "Preço sugerido" }).waitFor(); await page.waitForTimeout(1800); await shot("vendas"); await close();
+const later = await asked(mine[1]); assert.ok(later < first * 0.9 && later > first * 0.5, `outro item: ${first} para ${later}`);
+await page.waitForTimeout(500); console.log(`ok vendas do jogo corrigem os outros itens: ${first} para ${later}`);
 assert.deepEqual(errors, []);
 await ctx.close();

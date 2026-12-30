@@ -5,12 +5,14 @@ import type { Paid, PaidBook } from "../paid";
 import { nameOf } from "../power";
 import type { Prices } from "../prices";
 import { ROLE_SHORT, lineColor, tierOf } from "../rules";
+import type { Save } from "../advice";
 import { savedGame, savedItems } from "../save";
 import { CARDS, FILTERED, HEROES, LISTINGS, boughtKey, itemOf, lineEls, listingOf, offerOf, potentialOf } from "../scan";
 import { bestGain, gainFor, spareItems, teamOf, type Team, type Use } from "../team";
 import { h } from "./dom";
 
 export type Options = { marks: boolean; tips: boolean; dim: boolean; sound: boolean; alerts: boolean; bag: boolean; boost: boolean };
+export type State = { opt: Options; rules: Rule[]; targets: Target[] };
 export type Found = { el: HTMLElement; listing: Listing; target: Target };
 
 const setAttr = (el: Element, v: string) => { if ((el.getAttribute("data-vc") ?? "") !== v) v ? el.setAttribute("data-vc", v) : el.removeAttribute("data-vc"); };
@@ -61,17 +63,17 @@ function ranges(el: HTMLElement, it: Item | null, show: boolean) {
 const USE_NAME: Record<Use, string> = { sell: "Vender", fuse: "Combinar", list: "Anunciar" };
 type Note = { who: string; gain?: number };
 
-function noteOf(el: HTMLElement, it: Item, t: Team, saved: boolean): Note | null | undefined {
+function noteOf(el: HTMLElement, it: Item, t: Team, game: Save, saved: boolean): Note | null | undefined {
   if (el.matches(".pick")) {
     const id = Number(el.querySelector<HTMLElement>("[data-act=equipTo]")?.dataset.h ?? NaN), hero = t.party.find((x) => x.id === id);
     const gain = hero && gainFor(t, it, hero);
     return hero && gain != null && Math.abs(gain) >= 0.001 ? { who: nameOf(hero), gain } : null;
   }
-  if ((it as { eq?: number }).eq) return null;
+  if (it.eq) return null;
   const best = bestGain(t, it);
   if (best) return { who: nameOf(best.hero), gain: best.gain };
   if (saved && !t.settled()) return undefined;
-  const use = saved && spareItems(t, savedGame()!, quality).get(it.id!);
+  const use = saved && spareItems(t, game).get(it.id!);
   return use ? { who: USE_NAME[use] } : null;
 }
 
@@ -105,7 +107,7 @@ function money(el: HTMLElement, it: Item | null, show: boolean, prices: Prices, 
   if ((old?.dataset.k ?? "") === k) return;
   old?.remove();
   if (!k) return;
-  const box = h("div", { className: "vc-m" }, ...rows.map(([a, b]) => h("span", { title: a === "Preço estimado" ? "Pelos anúncios que você viu nos últimos 14 dias, conforme raridade, nota, força e refino. Em herói contam Potencial e nível, e em pet, as linhas. Entre parênteses, a faixa em que fica metade deles." : null }, a, h("b", {}, b))));
+  const box = h("div", { className: "vc-m" }, ...rows.map(([a, b]) => h("span", { title: a === "Preço estimado" ? "Pelos anúncios que você viu nos últimos 14 dias, conforme raridade, nota, força e refino. Em herói contam Potencial e nível, e em pet, as linhas. As vendas que o jogo mostra ao anunciar corrigem o valor. Entre parênteses, a margem." : null }, a, h("b", {}, b))));
   box.dataset.k = k;
   const lines = !top && el.querySelector(".mkc-l, .mkc-b");
   top ? el.after(box) : lines ? lines.after(box) : el.append(box);
@@ -113,14 +115,14 @@ function money(el: HTMLElement, it: Item | null, show: boolean, prices: Prices, 
 
 const NOTED = ".icard, .drop, .cxi, .mkc, .pick", CHEAP = 0.15;
 
-export function paint(rules: Rule[], targets: Target[], opt: Options, prices: Prices, book: PaidBook, cards: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>(CARDS)): Found[] {
+export function paint({ rules, targets, opt }: State, prices: Prices, book: PaidBook, cards: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>(CARDS)): Found[] {
   const found: Found[] = [];
   const active = rules.some((r) => r.on), save = savedItems(), game = savedGame(), team = game && opt.marks ? teamOf(game) : null, listed: Listing[] = [];
   for (const el of cards) {
     const it = itemOf(el, save);
     badge(el, it, opt.marks);
     ranges(el, it, opt.marks);
-    if (el.matches(NOTED)) note(el, it && team ? noteOf(el, it, team, save.get(it.id!) === it) : null);
+    if (el.matches(NOTED)) note(el, it && team ? noteOf(el, it, team, game!, save.get(it.id!) === it) : null);
     if (el.matches(".mkm-top, .im-top, .mkc")) money(el, it, opt.marks, prices, book);
     const filtered = active && it && el.matches(FILTERED);
     const listing = el.matches(LISTINGS) ? listingOf(el, it) : null;

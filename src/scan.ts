@@ -1,7 +1,8 @@
 import { itemLines, refineOf, type Item } from "./item";
-import { parsePrice, type Listing } from "./market";
+import { parsePrice, type Currency, type Listing } from "./market";
 import { parseItem } from "./parse";
 import { heroKey, itemKey, whenOf, type Paid } from "./paid";
+import type { Same } from "./prices";
 import { potential, type Hero } from "./power";
 import { AGENTS, PET_LINE } from "./gamedata";
 
@@ -69,7 +70,7 @@ function idOf(el: HTMLElement): number {
 }
 
 export function itemOf(el: HTMLElement, save: Map<number, Item>): Item | null {
-  const r = Number(/(?:^|\s)r(\d)(?:\s|$)/.exec(el.className)?.[1] ?? NaN);
+  const r = rarityOf(el);
   if (Number.isNaN(r)) return null;
   const s = shown(el), saved = save.get(idOf(el));
   if (saved && saved.r === r && saved.s) {
@@ -95,17 +96,17 @@ export const LISTINGS = '.mkc[data-act="mkOpen"]:not(.mkc-fr)';
 
 export function listingOf(el: HTMLElement, it: Item | null): Listing | null {
   const cur = el.querySelector(".mkc-p .mk-cur"), r = rarityOf(el);
-  const pot = el.querySelector(".mkc-pot b"), price = parsePrice(text(cur));
-  const pet = !it && !pot && petTraits(el);
-  if (!el.dataset.id || !price || Number.isNaN(r) || (!it && !pot && !pet)) return null;
+  const price = parsePrice(text(cur)), what = goods(el, it);
+  if (!el.dataset.id || !price || Number.isNaN(r) || !what) return null;
   return {
-    id: el.dataset.id, kind: pot ? "hero" : pet ? "pet" : "item", name: text(el.querySelector(".mkc-n b")), r, price, cur: cur!.classList.contains("dia") ? "dia" : "gold",
+    id: el.dataset.id, name: text(el.querySelector(".mkc-n b")), r, price, cur: currencyOf(cur!),
     auction: !!el.querySelector(".mkc-auc"), mine: el.classList.contains("mine"),
-    ...(pot ? heroTraits(el) : pet || { item: it! }),
+    ...what,
   };
 }
 
 const rarityOf = (el: Element) => Number(/(?:^|\s)r(\d)(?:\s|$)/.exec(el.className)?.[1] ?? NaN);
+const currencyOf = (el: Element): Currency => (el.classList.contains("dia") ? "dia" : "gold");
 const heroStats = (el: Element | null) => [...(el?.querySelectorAll("i") ?? [])].map((i) => Number(/\d+/.exec(text(i))?.[0]));
 
 function heroTraits(el: Element) {
@@ -117,6 +118,14 @@ const PET_LINES = new Set(Object.values(PET_LINE));
 function petTraits(el: HTMLElement) {
   const lines = shown(el)?.lines.map((l) => /^(.+) \+[\d,]+%$/.exec(l)?.[1] ?? ""), name = text(el.querySelector("b"));
   return lines?.length && lines.every((l) => PET_LINES.has(l)) ? { lines, name: name.replace(/^\u2726 | Brilhante$/g, ""), bright: /^\u2726 | Brilhante$/.test(name) } : null;
+}
+
+/** O que está à venda. O nome do pet vem sem a marca de brilhante, então passa por cima do nome lido do cartão. */
+function goods(el: HTMLElement, it: Item | null) {
+  if (el.querySelector(".mkc-pot b")) return { kind: "hero" as const, ...heroTraits(el) };
+  if (it) return { kind: "item" as const, item: it };
+  const pet = petTraits(el);
+  return pet && { kind: "pet" as const, ...pet };
 }
 
 /** Os atributos do que está no cartão ou na janela, para achar a compra. */
@@ -134,7 +143,7 @@ export const BUY = '#modal [data-act="mkBuy"]';
 export function buying(button: Element): Omit<Paid, "at"> | null {
   const top = button.closest(".mkm")?.querySelector<HTMLElement>(".mkm-top"), cur = button.closest(".mkm-buy")?.querySelector(".mk-cur");
   const key = top && boughtKey(top), price = parsePrice(text(cur ?? null));
-  return key && price ? { key, price, cur: cur!.classList.contains("dia") ? "dia" : "gold" } : null;
+  return key && price ? { key, price, cur: currencyOf(cur!) } : null;
 }
 
 export const HISTORY = "#panel .mkh:has(.mkh-k.buy)";
@@ -144,16 +153,25 @@ export function historyOf(el: Element, now = Date.now()): Paid | null {
   if (!cur || !price || !small || small.classList.contains("muted") || Number.isNaN(r)) return null;
   const hero = /^Nível \d+ · Potencial \d+ · (.+)$/.exec(text(small));
   const key = hero ? heroKey(r, hero[1].split(" · ").map((s) => Number(/\d+/.exec(s)?.[0]))) : itemKey(r, byDot(small));
-  return { key, price, cur: cur.classList.contains("dia") ? "dia" : "gold", at: whenOf([...el.querySelectorAll("small")].map(text).join(" "), now) };
+  return { key, price, cur: currencyOf(cur), at: whenOf([...el.querySelectorAll("small")].map(text).join(" "), now) };
 }
 
 /** O anúncio que a janela de compra ou de venda mostra. Na venda, a moeda é a escolhida e ainda não há preço. */
 export function offerOf(top: HTMLElement, it: Item | null): { listing: Listing; selling: boolean } | null {
   const box = top.closest(".mkm"), selling = !!box?.querySelector('[data-act="mkSellGo"], [data-act="ptSellGo"]'), r = rarityOf(top);
-  const cur = selling ? box!.querySelector<HTMLElement>('[data-k="cur"].on')?.dataset.v : box?.querySelector('.mkm-buy .mk-cur')?.classList.contains("dia") ? "dia" : box?.querySelector(".mkm-buy .mk-cur") ? "gold" : "";
-  const pot = top.querySelector(".mkc-pot b");
-  const pet = !it && !pot && petTraits(top);
-  if (!cur || Number.isNaN(r) || (!it && !pot && !pet)) return null;
+  const ask = box?.querySelector(".mkm-buy .mk-cur"), cur = selling ? box!.querySelector<HTMLElement>('[data-k="cur"].on')?.dataset.v : ask && currencyOf(ask), what = goods(top, it);
+  if (!cur || Number.isNaN(r) || !what) return null;
   const id = box!.querySelector<HTMLElement>('[data-act="mkBuy"]')?.dataset.id ?? "";
-  return { selling, listing: { id, kind: pot ? "hero" : pet ? "pet" : "item", name: text(top.querySelector("b")), r, cur: cur === "dia" ? "dia" : "gold", price: 0, auction: false, mine: selling, ...(pot ? heroTraits(top) : pet || { item: it! }) } };
+  return { selling, listing: { id, name: text(top.querySelector("b")), r, cur: cur === "dia" ? "dia" : "gold", price: 0, auction: false, mine: selling, ...what } };
+}
+
+/** O preço do meio das vendas, que o jogo mostra ao anunciar um item ou herói. */
+export function soldOf(save: Map<number, Item>): { listing: Listing; price: number; same: Same } | null {
+  const box = document.querySelector("#modal .mk-sug"), head = box?.querySelector(".mk-sug-h"), top = box?.closest(".mkm")?.querySelector<HTMLElement>(".mkm-top");
+  if (!box || !head || !top || text(head.querySelector("b")) !== "Preço sugerido") return null;
+  const offer = offerOf(top, itemOf(top, save)), key = boughtKey(top), about = text(box.querySelector("small"));
+  const price = Number(box.querySelector<HTMLElement>('[data-act="mkSugUse"]')?.dataset.v) || parsePrice(text(head.querySelector(".mk-cur")));
+  // As vendas de brilhantes usam outros grupos, com o mesmo texto na tela.
+  if (!offer || !key || !price || offer.listing.bright) return null;
+  return { listing: { ...offer.listing, id: `${offer.listing.cur} ${key}` }, price, same: { q: /potencial/.test(about), step: /nível|refino/.test(about), name: /mesmo herói|mesma peça/.test(about) } };
 }

@@ -1,6 +1,7 @@
-import type { Save } from "./advice";
+import { MIN_SECONDS, type Save } from "./advice";
+import { clamp01 } from "./item";
 import type { Day } from "./history";
-import { levelXp, nameOf, known, stageName, stagePower } from "./power";
+import { LAST_STAGE, levelXp, nameOf, known, stageName, stagePower } from "./power";
 import { showPrice } from "./market";
 
 export const GOALS = { level: "Nível de um herói", stage: "Fase", power: "Poder", gold: "Ouro", frag: "Fragmentos" } as const;
@@ -9,15 +10,14 @@ export type Aim = { id: string; kind: GoalKind; value: number; hero?: number };
 /** hours fica null quando não dá para estimar, e note diz o motivo. */
 export type Progress = { title: string; done: boolean; part: number; hours: number | null; note: string };
 
-const MIN_SECONDS = 30, WEEK = 7, MAX_LEVEL = 9999, LAST = 1999;
-const clip = (v: number) => Math.max(0, Math.min(1, v));
+const WEEK = 7, MAX_LEVEL = 9999;
 
 export function cleanAims(v: unknown): Record<string, Aim[]> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   return Object.fromEntries(Object.entries(v).map(([k, l]) => [k, (Array.isArray(l) ? l as Aim[] : []).filter((x) => x && x.kind in GOALS && x.value > 0 && typeof x.id === "string")]));
 }
 
-export const newAim = (kind: GoalKind, value: number, hero?: number): Aim => ({ id: Math.random().toString(36).slice(2), kind, value: kind === "level" ? Math.min(MAX_LEVEL, Math.round(value)) : kind === "stage" ? Math.min(LAST, Math.round(value)) : value, ...(kind === "level" && { hero }) });
+export const newAim = (kind: GoalKind, value: number, hero?: number): Aim => ({ id: Math.random().toString(36).slice(2), kind, value: kind === "level" ? Math.min(MAX_LEVEL, Math.round(value)) : kind === "stage" ? Math.min(LAST_STAGE, Math.round(value)) : value, ...(kind === "level" && { hero }) });
 
 /** Crescimento do Poder por dia na última semana guardada, ou null com menos de dois dias. */
 export function growth(days: Day[]): number | null {
@@ -32,12 +32,12 @@ export function progress(aim: Aim, s: Save, power: number, days: Day[]): Progres
   const farm = (left: number, got: number | undefined, title: string, part: number): Progress => {
     if (left <= 0) return { title, done: true, part: 1, hours: 0, note: "" };
     const rate = minutes ? (got ?? 0) / minutes : 0;
-    return { title, done: false, part: clip(part), hours: rate > 0 ? left / rate / 60 : null, note: rate > 0 ? "" : minutes ? "Esta fase não rende isso" : "Medindo esta fase" };
+    return { title, done: false, part: clamp01(part), hours: rate > 0 ? left / rate / 60 : null, note: rate > 0 ? "" : minutes ? "Esta fase não rende isso" : "Medindo esta fase" };
   };
   const grow = (need: number, title: string): Progress => {
     if (power >= need) return { title, done: true, part: 1, hours: 0, note: "" };
     const g = growth(days);
-    return { title, done: false, part: clip(power / need), hours: g && g > 0 ? (Math.log(need / power) / g) * 24 : null, note: g == null ? "Precisa de dois dias de evolução" : g > 0 ? "" : "Seu Poder não subiu na semana" };
+    return { title, done: false, part: clamp01(power / need), hours: g && g > 0 ? (Math.log(need / power) / g) * 24 : null, note: g == null ? "Precisa de dois dias de evolução" : g > 0 ? "" : "Seu Poder não subiu na semana" };
   };
   if (aim.kind === "gold" || aim.kind === "frag") {
     const have = s[aim.kind] ?? 0;
@@ -57,7 +57,7 @@ export function progress(aim: Aim, s: Save, power: number, days: Day[]): Progres
   for (let lv = hero.lv; lv < aim.value; lv++) left += levelXp(lv, hero.r);
   for (let lv = 1; lv < hero.lv; lv++) past += levelXp(lv, hero.r);
   if (hero.lv >= aim.value) left = 0;
-  if (left > 0 && !s.party.includes(hero.id)) return { title, done: false, part: clip(past / (past + left)), hours: null, note: "Fora da equipe não ganha EXP" };
+  if (left > 0 && !s.party.includes(hero.id)) return { title, done: false, part: clamp01(past / (past + left)), hours: null, note: "Fora da equipe não ganha EXP" };
   return farm(left, log?.x, title, past / (past + left));
 }
 

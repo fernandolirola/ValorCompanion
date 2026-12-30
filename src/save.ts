@@ -1,4 +1,5 @@
 import type { Save } from "./advice";
+import { store } from "./alive";
 import type { Item } from "./item";
 
 const KEY = /^valor-idle-save-v1(:[^:]+)?$/;
@@ -28,5 +29,12 @@ export const savedItems = () => { refresh(); return items; };
 export const savedGame = () => { refresh(); return game; };
 
 export const savedAccount = () => account;
+
+/** Um valor guardado por conta do jogo. */
+export type PerAccount<T> = { get: () => T | null; set: (v: T | null) => void };
+export const perAccount = <T>(key: string, all: Record<string, T>): PerAccount<T> => ({
+  get: () => all[account] ?? null,
+  set: (v) => { if (v == null) delete all[account]; else all[account] = v; store({ [key]: all }); },
+});
 
 const savedAt = (v: string) => Number(/"savedAt":(\d+)/.exec(v)?.[1] ?? 0);

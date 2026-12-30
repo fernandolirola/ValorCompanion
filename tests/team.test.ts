@@ -2,15 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advise, modesAdvice, type Save } from "../src/advice";
 import { SETS } from "../src/gamedata";
-import { quality, type Item } from "../src/item";
-import { dungeonPower, heroPower, towerPower, type Hero, type Pet } from "../src/power";
+import type { Item } from "../src/item";
+import { dungeonPower, heroPower, towerPower, type Pet } from "../src/power";
 import { SLOTS } from "../src/rules";
 import { bestGain, dress, gainFor, spareItems, teamOf } from "../src/team";
+import * as make from "./make";
+import { hero, save, team } from "./make";
 
-const hero = (id: number, a: number, over: Partial<Hero> = {}): Hero => ({ id, a, r: 4, b: [60, 60, 60, 60, 60, 60], lv: 50, eq: {}, ...over });
-const team = () => [hero(1, 5), hero(2, 2), hero(3, 3), hero(4, 0), hero(5, 8)];
-const save = (over: Partial<Save> = {}): Save => ({ items: [], heroes: team(), party: [1, 2, 3, 4, 5], prog: { max: 30, cur: 10 }, rend: {}, ...over });
-const sword = (id: number, atk: number, over: object = {}): Item => ({ id, s: "arma", r: 4, nm: "Adagas Gêmeas", st: { atk, as: 22, crit: 22 }, eq: 0, ...over }) as Item;
+const sword = (id: number, atk: number, over: object = {}) => make.sword(id, atk, { nm: "Adagas Gêmeas", ...over });
 /** Equipe em que todos usam a mesma arma forte, para sobrar item. */
 const armed = (extra: Item[] = [], over: Partial<Save> = {}) => {
   const heroes = team().map((h) => ({ ...h, eq: { arma: 100 + h.id } }));
@@ -31,7 +30,7 @@ test("ganho não aparece no lugar de item fixado nem para item pior", () => {
 });
 
 test("sobras: vende, combina a partir de quatro e anuncia o que vale", () => {
-  const kind = (extra: Item[]) => { const s = armed(extra); return Object.fromEntries(spareItems(teamOf(s)!, s, quality)); };
+  const kind = (extra: Item[]) => { const s = armed(extra); return Object.fromEntries(spareItems(teamOf(s)!, s)); };
   assert.deepEqual(kind([weak(1, 2), weak(2, 2)]), { 1: "sell", 2: "sell" });
   assert.deepEqual(kind([1, 2, 3, 4].map((i) => weak(i, 2))), { 1: "fuse", 2: "fuse", 3: "fuse", 4: "fuse" });
   assert.deepEqual(kind([weak(1, 6)]), { 1: "list" });
@@ -39,7 +38,7 @@ test("sobras: vende, combina a partir de quatro e anuncia o que vale", () => {
 });
 
 test("sobras: bloqueado, refinado, exclusivo, da Torre e melhor no mesmo refino ficam de fora", () => {
-  const none = (extra: Item[], over: Partial<Save> = {}) => { const s = armed(extra, over); return spareItems(teamOf(s)!, s, quality).size; };
+  const none = (extra: Item[], over: Partial<Save> = {}) => { const s = armed(extra, over); return spareItems(teamOf(s)!, s).size; };
   assert.equal(none([weak(1, 2, { lk: 1 })]), 0);
   assert.equal(none([weak(1, 2, { rf: 3 })]), 0);
   assert.equal(none([weak(1, 2, { nm: "Presa da Hidra" })]), 0);
@@ -48,14 +47,14 @@ test("sobras: bloqueado, refinado, exclusivo, da Torre e melhor no mesmo refino 
   const s = armed([sword(1, 40, { r: 6, st: { atk: 40, crit: 40, as: 40, sup: 40 } })]);
   for (const it of s.items) if (it.id! > 100) it.rf = 9;
   assert.equal(bestGain(teamOf(s)!, s.items[5]), null);
-  assert.equal(spareItems(teamOf(s)!, s, quality).size, 0);
+  assert.equal(spareItems(teamOf(s)!, s).size, 0);
 });
 
 test("sobras: guarda o que serve para a equipe de PvP", () => {
   const good = sword(1, 25, { st: { atk: 25, as: 25, crit: 25 } }), s = armed([good, weak(2, 2)]);
-  assert.equal(spareItems(teamOf(s)!, s, quality).get(1), "list");
+  assert.equal(spareItems(teamOf(s)!, s).get(1), "list");
   const pvp = { ...s, heroes: [...s.heroes, hero(9, 4)], pvp: { atk: [9], def: [] } } as Save;
-  assert.equal(spareItems(teamOf(pvp)!, pvp, quality).has(1), false);
+  assert.equal(spareItems(teamOf(pvp)!, pvp).has(1), false);
 });
 
 test("conjunto: acha o bônus que nenhuma peça sozinha compensa", () => {

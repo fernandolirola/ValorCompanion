@@ -3,13 +3,12 @@ import { test } from "node:test";
 import type { Save } from "../src/advice";
 import { confirmed, planAdvice } from "../src/apply";
 import { cleanBefore, goalOf, planTo, snapshot } from "../src/goto";
-import type { Item } from "../src/item";
 import type { Hero } from "../src/power";
+import * as make from "./make";
+import { sword } from "./make";
 
-const hero = (id: number, a: number, over: Partial<Hero> = {}): Hero => ({ id, a, r: 4, b: [60, 60, 60, 60, 60, 60], lv: 50, eq: {}, ab: [0, 1], ...over });
-const sword = (id: number, atk: number, over: object = {}): Item => ({ id, s: "arma", r: 4, nm: "Adagas Sombrias", st: { atk, as: 22, crit: 22 }, eq: 0, ...over }) as Item;
-const team = () => [hero(1, 5), hero(2, 2), hero(3, 3), hero(4, 0), hero(5, 8)];
-const save = (over: Partial<Save> = {}): Save => ({ items: [], heroes: team(), party: [1, 2, 3, 4, 5], prog: { max: 30, cur: 10 }, rend: {}, ...over });
+const hero = (id: number, a: number, over: Partial<Hero> = {}) => make.hero(id, a, { ab: [0, 1], ...over }), team = () => make.team(hero);
+const save = (over: Partial<Save> = {}) => make.save({ heroes: team(), ...over });
 const strong = { r: 6, b: [100, 100, 100, 100, 100, 100], lv: 80 };
 const clicks = (p: { steps: { clicks: string[] }[] }) => p.steps.map((x) => x.clicks.at(-1)!);
 

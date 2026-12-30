@@ -1,7 +1,7 @@
 import { quality } from "../item";
 import { below, showPrice, type Listing } from "../market";
 import { RARITIES, ROLE_NAME, tierOf } from "../rules";
-import { h, icon } from "./dom";
+import { closeButton, h } from "./dom";
 import type { Found } from "./marks";
 
 const SHOWN = 5, KEEP = 800;
@@ -51,7 +51,7 @@ export function makeSniper({ seen, save, sound, editing }: Deps) {
     box.hidden = !list.length;
     box.replaceChildren(
       h("header", {}, h("h2", {}, list.length === 1 ? "1 achado" : `${list.length} achados`),
-        h("button", { className: "btn x sq", type: "button", "aria-label": "Dispensar achados", onclick: () => { open.clear(); draw(); } }, icon("close"))),
+        closeButton("Dispensar achados", () => { open.clear(); draw(); })),
       h("ul", {}, ...list.slice(0, SHOWN).map(({ listing: l, target: t }) => h("li", { style: `--rc:${RARITIES[l.r]?.color}` },
         h("div", {}, h("b", {}, l.name), h("small", {}, detail(l))),
         h("div", { className: "price" }, h("b", { className: l.cur }, showPrice(l.price)), l.cur === "dia" ? " diamantes" : " ouro",

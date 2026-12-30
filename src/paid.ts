@@ -4,7 +4,6 @@ import { petLines, type Hero, type Pet } from "./power";
 
 /** Uma compra. key são os atributos, porque o nome na tela é outro no save; obj é o número do objeto, que não muda quando ele é refinado. */
 export type Paid = { key: string; price: number; cur: Currency; at: number; obj?: string };
-type Owned = { c?: { o?: string } };
 const KEEP = 400, ARRIVES = 30 * 6e4;
 
 export const itemKey = (r: number, lines: string[]) => `${r}|${lines.join("|")}`;
@@ -27,11 +26,10 @@ export function cleanPaid(v: unknown): Record<string, Paid[]> {
 }
 
 type Stock = { items: Iterable<Item>; heroes: Hero[]; pets?: Record<string, Pet> };
-const objOf = (x: unknown) => (x as Owned).c?.o;
 
 export function makePaid(list: Paid[], save: () => void, now = Date.now) {
   let wait: (Paid & { had: Set<string> })[] = [];
-  const owned = (s: Stock) => [...[...s.items].map((it) => ({ obj: objOf(it), key: () => keyOfItem(it) })), ...s.heroes.map((h) => ({ obj: objOf(h), key: () => keyOfHero(h) })), ...Object.entries(s.pets ?? {}).filter(([, p]) => Array.isArray(p?.ln)).map(([id, p]) => ({ obj: `pet:${id}`, key: () => keyOfPet(p) }))];
+  const owned = (s: Stock) => [...[...s.items].map((it) => ({ obj: it.c?.o, key: () => keyOfItem(it) })), ...s.heroes.map((h) => ({ obj: h.c?.o, key: () => keyOfHero(h) })), ...Object.entries(s.pets ?? {}).filter(([, p]) => Array.isArray(p?.ln)).map(([id, p]) => ({ obj: `pet:${id}`, key: () => keyOfPet(p) }))];
 
   function put(p: Paid) {
     list.push(p);

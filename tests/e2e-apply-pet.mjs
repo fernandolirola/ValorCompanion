@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 390, height: 800 }, touch: true });
 page.setDefaultTimeout(20000);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
+await quietSeed(page);
 // O jogo offline apaga os pets ao falar com o servidor, então o teste os repõe.
 await page.evaluate(() => {
   const V = window.__vi, S = V.S, pet = { ...V.petMake("foice", 6, Math.random), ln: ["dano", "critDmg", "bossDmg"] };
@@ -12,7 +12,7 @@ await page.evaluate(() => {
   const put = () => { if (!S.pets?.p1) { S.pets = { ...S.pets, p1: pet }; V.UI.dirty.add("party"); V.saveLocal(); } };
   put(); setInterval(put, 50);
 });
-await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
+await settle(page);
 const ext = page.locator("#valorcompanion"), status = ext.locator(".apply p");
 await ext.locator(".open").click(); await ext.getByRole("tab", { name: "Conselhos" }).click();
 const go = ext.getByRole("button", { name: "Aplicar conselhos" }); await go.waitFor();

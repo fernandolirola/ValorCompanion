@@ -1,9 +1,9 @@
-import { h, icon } from "./dom";
+import { closeButton, h } from "./dom";
 import { beep } from "./sniper";
 
 export function makeNotice() {
   const text = h("span", {}), box = h("section", { className: "notice", hidden: true, role: "status" }, text,
-    h("button", { className: "btn x sq", type: "button", "aria-label": "Fechar aviso", onclick: () => { box.hidden = true; } }, icon("close")));
+    closeButton("Fechar aviso", () => { box.hidden = true; }));
   let title = "";
   // Com o jogo em segundo plano, o aviso também aparece no nome da aba.
   const back = () => { if (!document.hidden && title) { document.title = title; title = ""; } };

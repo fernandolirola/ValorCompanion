@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 1400, height: 1000 } });
 page.setDefaultTimeout(20000);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
+await quietSeed(page);
 await page.evaluate(() => { const V = window.__vi, S = V.S; S.prog.auto = false; S.prog.max = 60; S.prog.cur = 12; S.gold = 1000; S.rend = { 12: { t: 6e5, g: 1e6, x: 2e6, f: 100, k: 9, w: 1, l: 0, c: [1, 0, 0, 0], p: 5000, at: Date.now() } }; V.rebuildMaps(); V.saveLocal(); });
 const ext = page.locator("#valorcompanion"), goals = ext.locator(".goals"), notice = ext.locator(".notice");
-await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
+await settle(page);
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Evolução" }).click();
 const add = async (kind, fill) => { await goals.getByRole("button", { name: "Nova meta" }).click(); await goals.locator("select").first().selectOption({ label: kind }); await fill(); await goals.getByRole("button", { name: "Criar" }).click(); };
 await goals.getByRole("button", { name: "Nova meta" }).click(); await page.screenshot({ path: "dist-preview/meta-nova.png" });
@@ -21,7 +21,7 @@ assert.match(text, /50K de ouro\n\d+ h/); assert.match(text, /\S+ no nível 40\n
 await page.screenshot({ path: "dist-preview/metas.png" });
 await goals.locator(".goal button").first().click(); assert.equal(await goals.locator(".goal").count(), 2);
 await page.reload(); await page.waitForFunction(() => window.__vi?.S && window.__vi.UI); await page.waitForTimeout(1500);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page); await page.evaluate(() => window.__vi.closeModal());
+await quietSeed(page); await page.evaluate(() => window.__vi.closeModal());
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Evolução" }).click(); await goals.locator(".goal").nth(1).waitFor();
 console.log("ok metas:", text.replaceAll("\n", " | "));
 

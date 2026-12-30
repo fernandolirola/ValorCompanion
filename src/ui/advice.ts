@@ -1,5 +1,5 @@
 import { itemName, type Advice } from "../advice";
-import { PET_NAME, SET_NAME } from "../gamedata";
+import { PET_NAME } from "../gamedata";
 import { pct, type Item } from "../item";
 import type { Fought } from "../gear";
 import { showTime } from "../goals";
@@ -11,16 +11,16 @@ import { equipGoal, heroGoal, petGoal, refineGoal, type Goal } from "./guide";
 
 export type See = (goals: Goal[]) => void;
 
-const row = (main: string | (string | HTMLElement)[], value = "", note = "", go?: () => void) => {
+export const row = (main: string | (string | HTMLElement)[], value = "", note = "", go?: () => void) => {
   const name = h("span", {}, ...[main].flat());
   return h("div", { className: go ? "adv see" : "adv" }, name, h("b", {}, value), go && h("button", { className: "btn x", type: "button", "aria-label": `Ver no jogo: ${name.textContent}`, onclick: go }, "Ver"), note && h("small", {}, note));
 };
 const group = (title: string, rows: HTMLElement[], unit = "") => (rows.length ? [h("section", {}, h("h3", {}, title, unit && h("span", {}, unit)), ...rows)] : []);
-const gain = (v: number) => `+${pct(v)}`;
-const tint = (r: number, text: string) => h("i", { style: `color:${RARITIES[r].color}` }, text);
+export const gain = (v: number) => `+${pct(v)}`;
+export const tint = (r: number, text: string) => h("i", { style: `color:${RARITIES[r].color}` }, text);
 const item = (x: Item) => tint(x.r, itemName(x));
 const pet = (x: Pet) => tint(x.r, PET_NAME[x.sp] ?? "Pet");
-const hero = (x: Hero) => tint(x.r, nameOf(x));
+export const hero = (x: Hero) => tint(x.r, nameOf(x));
 
 const count = (n: number) => (n === 1 ? "1 item" : `${n} itens`);
 
@@ -47,7 +47,7 @@ function farm({ farm: f, modes: m }: Advice) {
 }
 
 /** Só os conselhos que o botão Aplicar resolve. */
-export const canApply = (a: Advice | null) => !!a && a.swaps.length + a.outfits.length + a.equips.length + a.pets.length + a.skills.length > 0;
+export const canApply = (a: Advice | null) => !!a && a.swaps.length + a.equips.length + a.pets.length + a.skills.length > 0;
 const swapsText = (n: number) => (n === 1 ? "1 troca para testar" : `${n} trocas para testar`);
 
 export function adviceBody(f: Fought | null, see: See, test: () => void): HTMLElement[] {
@@ -71,7 +71,7 @@ export function adviceBody(f: Fought | null, see: See, test: () => void): HTMLEl
     ...group("Equipar", [
       f.waiting > 0 && h("div", { className: "adv see" }, h("span", {}, swapsText(f.waiting)), h("b", {}, ""), h("button", { className: "btn x", type: "button", title: "Simula lutas com o motor do jogo e só mostra os itens que vencerem.", onclick: test }, "Testar")),
       f.gain > 0 && row("Força em batalha", gain(f.gain)),
-      ...a.outfits.map((o) => row([`Conjunto ${SET_NAME[o.family]} em `, hero(o.hero)], gain(o.gain), o.swaps.map(itemName).join(", "), () => see(o.swaps.map((x) => equipGoal(x.id!, o.hero.id))))), ...a.equips.map((e) => row([item(e.item), ` em ${nameOf(e.hero)}`], e.gain ? gain(e.gain) : "", e.old ? `Sai ${itemName(e.old)}` : "", () => see([equipGoal(e.item.id!, e.hero.id)])))].filter((x) => !!x)),
+      ...a.equips.map((e) => row([item(e.item), ` em ${nameOf(e.hero)}`], "", e.old ? `Sai ${itemName(e.old)}` : "", () => see([equipGoal(e.item.id!, e.hero.id)])))].filter((x) => !!x)),
     ...group("Pets", a.pets.map((p) => row([pet(p.pet), ` em ${nameOf(p.hero)}`], gain(p.gain), p.old ? `Sai ${PET_NAME[p.old.sp] ?? "Pet"}` : "", () => see([petGoal()]))), "poder"),
     ...group("Refinar", a.refines.map((r) => row([item(r.item), ` de ${nameOf(r.hero)}`], gain(r.gain),
       `${pct(r.chance)} de chance, ${r.frag} fragmentos em média${r.missing ? `, faltam ${r.missing}` : ""}`, () => see([refineGoal(r.item.id!)]))), "poder"),

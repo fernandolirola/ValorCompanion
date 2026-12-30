@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true });
 page.setDefaultTimeout(9000);
 const logs = []; page.on("console", (m) => { if (/ValorCompanion/.test(m.text())) logs.push(m.text()); });
-await seed(page); await page.addStyleTag({ content: "#nhOv { display: none !important; }" });
+await quietSeed(page);
 const ext = page.locator("#valorcompanion"), go = ext.getByRole("button", { name: "Aplicar conselhos" });
-await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
+await settle(page);
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Conselhos" }).click();
 await go.click(); await ext.getByText(/^1 de \d+/).waitFor({ timeout: 70000 });
 

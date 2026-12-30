@@ -1,11 +1,11 @@
-import type { Kept, Save } from "../advice";
+import { TOWER_OPENS, type Kept, type Save } from "../advice";
 import type { Tested } from "../gear";
 import { goalOf, type Before } from "../goto";
 import { pct } from "../item";
-import { nameOf, stageName } from "../power";
-import { RARITIES } from "../rules";
+import { stageName } from "../power";
 import { makeSim } from "../sim/client";
 import type { Op, Told } from "../sim/types";
+import { gain, hero as heroName, row, tint } from "./advice";
 import { h } from "./dom";
 
 type Deps = { game: () => Save | null; home: () => ParentNode; change: (goal: Before, done: string) => void; tested: (k: Kept) => void; geared: (t: Tested) => void };
@@ -18,10 +18,7 @@ const OPS: [Op, string, string][] = [
   ["dungeon", "Masmorras", "Testa heróis e habilidades nas seis masmorras. O jogo usa a mesma equipe em todas."],
   ["cross", "Travessia", "Testa os trios da Travessia atual, com kits e habilidades."],
 ];
-const TOWER_OPENS = 100;
 const num = (v: number) => (Math.round(v * 10) / 10).toString().replace(".", ",");
-const row = (main: string | (string | HTMLElement)[], value = "", note = "") => h("div", { className: "adv" }, h("span", {}, ...[main].flat()), h("b", {}, value), note && h("small", {}, note));
-const tint = (r: number, text: string) => h("i", { style: `color:${RARITIES[r].color}` }, text);
 
 /** Lutas simuladas com o motor do próprio jogo, em uma página isolada da extensão. */
 export function makeSimBox({ game, home, change, tested, geared }: Deps) {
@@ -32,15 +29,15 @@ export function makeSimBox({ game, home, change, tested, geared }: Deps) {
   const say = (s: string) => { text.textContent = s; };
 
   function show(t: Told, s: Save) {
-    const hero = (id: number) => { const x = s.heroes.find((o) => o.id === id)!; return tint(x.r, nameOf(x)); };
+    const hero = (id: number) => heroName(s.heroes.find((o) => o.id === id)!);
     if (t.kind === "stages") {
       const best = (label: string, k: "gold" | "xp") => {
         const b = t[k], now = t.now?.[k] ?? 0;
-        return b ? [row(label, stageName(b.stage), b.stage === t.now?.stage ? "Você já está nela" : now > 0 && b[k] > now * 1.01 ? `+${pct(b[k] / now - 1)} sobre a fase atual` : "")] : [];
+        return b ? [row(label, stageName(b.stage), b.stage === t.now?.stage ? "Você já está nela" : now > 0 && b[k] > now * 1.01 ? `${gain(b[k] / now - 1)} sobre a fase atual` : "")] : [];
       };
       return [row("Vence até", t.limit < 0 ? "Nenhuma" : stageName(t.limit)), ...best("Mais ouro", "gold"), ...best("Mais EXP", "xp")];
     }
-    if (t.kind === "items") return [t.better ? row("Força em batalha", `+${pct(t.tested.gain)}`, "As trocas estão em Equipar") : h("p", {}, "Nenhuma troca venceu os itens de agora.")];
+    if (t.kind === "items") return [t.better ? row("Força em batalha", gain(t.tested.gain), "As trocas estão em Equipar") : h("p", {}, "Nenhuma troca venceu os itens de agora.")];
     if (t.kind === "cross") return [row("Lutas vencidas no teste", pct(t.wins)), ...t.team.map((r) => row([tint(r.r, r.name)], `Kit ${r.kit}`, r.skills.join(" e ")))];
     const score = t.kind === "tower" ? ["Andar", num(Math.max(0, t.from)), num(t.to)] : t.kind === "dungeon" ? ["Nível médio", num(Math.max(0, t.from)), num(t.to)] : null;
     if (!t.better) return [score && row(score[0], score[1]), h("p", {}, "Não achei mudança que ajude.")].filter((x) => !!x);
@@ -50,7 +47,7 @@ export function makeSimBox({ game, home, change, tested, geared }: Deps) {
       return JSON.stringify(u.ab) === JSON.stringify(old.ab) ? [] : [row([hero(u.id)], "", ab)];
     });
     const go = (label: string, done: string) => h("button", { className: "btn go", type: "button", onclick: () => { clear(); if (t.kind === "skills") tested(Object.fromEntries(t.squad.map((u) => [u.id, u.ab]))); change(goalOf(s, t.base, t.squad), done); } }, label);
-    return [score ? row(score[0], `${score[1]} para ${score[2]}`) : row("Força em batalha", `+${pct(Math.exp(t.to - t.from) - 1)}`), ...rows,
+    return [score ? row(score[0], `${score[1]} para ${score[2]}`) : row("Força em batalha", gain(Math.exp(t.to - t.from) - 1)), ...rows,
       t.kind === "team" && go("Aplicar equipe", "Equipe trocada."), t.kind === "skills" && go("Aplicar habilidades", "Habilidades trocadas.")].filter((x) => !!x);
   }
   const clear = () => { say(""); out.replaceChildren(); picks.forEach((p) => p.setAttribute("aria-pressed", "false")); };

@@ -1,12 +1,11 @@
 // Mede em batalha quanto valem a qualidade, a nota por função e cada conjunto, com itens todos 100 Perfeito.
 // node tools/test-roles.mjs notas|conjuntos|herois
-import { build } from "esbuild";
-import { openGame } from "./game.mjs";
+import { bundle, openGame } from "./game.mjs";
 
-const { outputFiles } = await build({ stdin: { contents: 'export { edge } from "./src/sim/search"; export { quality, roleScores } from "./src/item"; export { ROLES } from "./src/rules";', resolveDir: ".", loader: "ts" }, bundle: true, format: "iife", globalName: "__vc", write: false, target: "chrome120" });
+const code = await bundle('export { edge } from "./src/sim/search"; export { quality, roleScores } from "./src/item"; export { ROLES } from "./src/rules";');
 const mode = process.argv[2] ?? "notas", { ctx, page } = await openGame();
 try {
-  await page.evaluate(outputFiles[0].text + ";window.__vc=__vc;");
+  await page.evaluate(code);
   const out = await page.evaluate(async (mode) => {
     const V = window.__vi, S = V.S, C = window.__vc, R = 4, real = Math.random;
     let n = 4242; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };

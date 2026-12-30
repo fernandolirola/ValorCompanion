@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 // node tests/e2e-sim.mjs [parte]: map, modes ou apply. Sem parte, roda as três.
 const part = process.argv[2] ?? "";
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 1400, height: 1000 } });
 page.setDefaultTimeout(20000);
 page.on("console", (m) => { if (m.type() === "error" && m.text().includes("ValorCompanion")) console.log("erro da extensão:", m.text().slice(0, 600)); });
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
+await quietSeed(page);
 await page.evaluate((seedNo) => {
   const V = window.__vi, S = V.S;
   let n = seedNo; const rnd = Math.random; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
@@ -17,7 +17,7 @@ await page.evaluate((seedNo) => {
   Math.random = rnd; S.prog.auto = false; S.prog.max = 150; S.prog.cur = 60;
   V.rebuildMaps(); V.UI.dirty.add("party"); V.UI.pbar = true; V.saveLocal();
 }, Number(process.argv[3] ?? 23));
-await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
+await settle(page);
 const ext = page.locator("#valorcompanion"), sim = ext.locator(".sim");
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Conselhos" }).click();
 const state = () => page.evaluate(() => { const S = window.__vi.S; return JSON.stringify([S.party, S.gold, S.items.length, S.heroes.map((h) => [h.id, h.eq, h.ab, h.lv, h.xp]), S.stats.kills, S.prog]); });

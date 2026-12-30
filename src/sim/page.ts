@@ -1,11 +1,12 @@
 import type { Save } from "../advice";
 import { byPower, lastItem } from "../gear";
+import { towerGear } from "../team";
 import { campMode, climb, cross, dungeonMode, farm, gears, nextStage, skills, swaps, towerMode, type Engine, type Runner, type Squad } from "./search";
 import type { Ask, Reply, Told } from "./types";
 
 // Página isolada da extensão: sem rede, sem acesso ao jogo aberto nem ao armazenamento. Roda o código público do jogo sobre uma cópia do save.
 type Any = any; // eslint-disable-line
-const NAMES = ["campSim", "dunSim", "twSim", "exSim", "tpSnap", "formationOrder", "newState", "deepFill", "twFloor", "AGENTS", "AGENT_IDX", "DEFAULT_ABIL", "xpFrontMul", "exHeroes", "exRotInfo", "exNew", "exFightOf", "exMap", "EX_KITS", "EX", "AGENTS"];
+const NAMES = ["campSim", "dunSim", "twSim", "exSim", "tpSnap", "formationOrder", "newState", "deepFill", "twFloor", "AGENTS", "AGENT_IDX", "DEFAULT_ABIL", "xpFrontMul", "exHeroes", "exRotInfo", "exNew", "exFightOf", "exMap", "EX_KITS", "EX"];
 /** Sem o botão de equipar do jogo, o teste de itens usa só a nossa conta. */
 const EXTRA = ["bestItemsFor", "heroInUseIds"];
 const soon = window.setTimeout.bind(window), tell = (m: Reply) => parent.postMessage(m, "*");
@@ -20,7 +21,7 @@ function load(code: string) {
   const el = document.createElement("script");
   // Vencer a fase mais alta entrega baú e redesenha o menu, e nada disso existe aqui.
   const off = ["renderTabs", "grantChest", "bpAdd", "fragDrop"].map((n) => `if(typeof ${n}==="function")${n}=()=>0;`).join("");
-  el.textContent = `(function(){\n${code}\n;${off}window.__sim={${[...new Set([...NAMES, ...EXTRA])].map((n) => `${n}:typeof ${n}==="undefined"?undefined:${n}`).join(",")},put(v){S=v;rebuildMaps()}};})();`;
+  el.textContent = `(function(){\n${code}\n;${off}window.__sim={${[...NAMES, ...EXTRA].map((n) => `${n}:typeof ${n}==="undefined"?undefined:${n}`).join(",")},put(v){S=v;rebuildMaps()}};})();`;
   document.body.append(el); el.remove();
   G = (window as Any).__sim;
   if (!G || NAMES.some((n) => G[n] === undefined)) { G = null; throw new Error("O jogo mudou e o simulador não abriu."); }
@@ -71,21 +72,22 @@ async function answer(ask: Ask): Promise<Told> {
   const squad = (ids: (number | null)[]): Squad => ids.filter((id): id is number => id != null && !!hero(id)).map((id) => ({ id, eq: { ...hero(id).eq }, ab: hero(id).ab ?? G.DEFAULT_ABIL[G.AGENTS[hero(id).a].role] }));
   const told = (kind: "team" | "skills" | "tower" | "dungeon", base: Squad, b: Any): Told => ({ kind, from: b.from, to: b.to, better: b.better, base, squad: b.squad, skills: Object.fromEntries(b.squad.map((u: Any) => [u.id, names(u.id, u.ab)])) });
   const party = squad(s.party), near = s.prog?.max ?? 0;
+  const onMap = (changes: Parameters<typeof climb>[2]) => climb(campMode(e, nextStage(e, party, near)), party, changes, tick);
   if (ask.op === "stages") return { kind: "stages", ...await farm(e, party, s, (x) => G.xpFrontMul(x, s.prog.max), tick) };
-  if (ask.op === "team") return told("team", party, await climb(campMode(e, nextStage(e, party, near)), party, swaps(s, party, 8, true), tick));
+  if (ask.op === "team") return told("team", party, await onMap(swaps(s, party, 8, true)));
   if (ask.op === "items") {
     const whole = [byPower(ask.save), byButton(s, party.map((u) => u.id))].filter((x) => !!x);
-    const b = await climb(campMode(e, nextStage(e, party, near)), party, gears(s, party, whole), tick);
+    const b = await onMap(gears(s, party, whole));
     const gear = b.better ? Object.fromEntries(b.squad.map((u) => [u.id, u.eq])) : {};
     return { kind: "items", better: b.better, tested: { party: party.map((u) => u.id).sort((x, y) => x - y), upTo: lastItem(ask.save), gain: b.better ? Math.exp(b.to - b.from) - 1 : 0, gear } };
   }
-  if (ask.op === "skills") return told("skills", party, await climb(campMode(e, nextStage(e, party, near)), party, skills(e, party), tick));
+  if (ask.op === "skills") return told("skills", party, await onMap(skills(e, party)));
   if (ask.op === "dungeon") return told("dungeon", party, await climb(dungeonMode(e), party, [...swaps(s, party, 5), ...skills(e, party)], tick));
   if (ask.op === "tower") {
     // Na Torre cada herói tem os próprios itens e habilidades, separados do mapa.
-    const q = squad(s.twt?.length ? s.twt : s.party), used = new Set<number>();
-    for (const u of q) {
-      u.eq = Object.fromEntries(Object.entries({ ...(s.twEq?.[u.id] ?? u.eq) } as Record<string, number>).filter(([, id]) => id && !used.has(id) && used.add(id)));
+    const q = squad(s.twt?.length ? s.twt : s.party), gear = towerGear(s, q.map((u) => hero(u.id)));
+    for (const [i, u] of q.entries()) {
+      u.eq = gear[i];
       const ab = s.twAb?.[u.id]; if (Array.isArray(ab) && ab.length === 2) u.ab = ab;
     }
     return told("tower", q, await climb(towerMode(e), q, [...swaps(s, q, 5), ...skills(e, q)], tick));

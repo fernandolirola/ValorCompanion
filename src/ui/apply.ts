@@ -3,10 +3,9 @@ import { alive } from "../alive";
 import { confirmed, planAdvice, type Plan, type Step } from "../apply";
 import type { Tested } from "../gear";
 import { planTo, snapshot, type Before } from "../goto";
-import { h } from "./dom";
+import { h, sleep } from "./dom";
 
 const FIND = 8000, GAP = 250, SAVE = 45000, KEEP = 24 * 36e5;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const wait = async <T>(get: () => T | null | false | undefined, ms: number, stop: () => boolean): Promise<T | null> => {
   for (const end = Date.now() + ms; ;) {
     const v = get();
@@ -96,5 +95,5 @@ export function makeApply({ game, redraw, before, keep, kept, test, halt }: Deps
   button.textContent = "Aplicar conselhos";
   button.title = "Troca heróis, itens, pets e habilidades. Não refina, vende nem combina.";
   const change = (goal: Before, done: string) => run({ plan: async (s) => planTo(s, goal), none: "Sua equipe já está assim.", done: () => done });
-  return { box, button, change, busy: () => phase !== "idle", clear: () => { if (phase === "idle") say(""); }, show(has: boolean) { any = has; paint(); } };
+  return { box, change, busy: () => phase !== "idle", clear: () => { if (phase === "idle") say(""); }, show(has: boolean) { any = has; paint(); } };
 }

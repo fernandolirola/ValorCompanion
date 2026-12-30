@@ -10,7 +10,7 @@ export type Listing = {
   under?: number;
 };
 
-/** Alvo do sniper: os critérios de um filtro mais nome e preço. Em herói, minQ é o potencial. under é a porcentagem abaixo do normal. cur vazio aceita as duas moedas. */
+/** Alvo do sniper: os critérios de um filtro mais nome e preço. Em herói, minQ é o potencial. under é a porcentagem abaixo do estimado. cur vazio aceita as duas moedas. */
 export type Target = Rule & { kind: "item" | "hero"; q: string; cur: Currency | ""; maxGold: number; maxDia: number; under: number; auction: boolean };
 export const newTarget = (name: string): Target => ({ ...newRule(name), kind: "item", q: "", cur: "", maxGold: 0, maxDia: 0, under: 0, auction: false });
 
@@ -31,8 +31,8 @@ export function showPrice(n: number): string {
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-/** Os preços que valem para o alvo. O da moeda não escolhida fica guardado, mas não conta. */
 export const CURRENCY: Record<Currency, string> = { gold: "ouro", dia: "diamantes" };
+/** Os preços que valem para o alvo. O da moeda não escolhida fica guardado, mas não conta. */
 export const caps = (t: Target): Record<Currency, number> => ({ gold: t.cur === "dia" ? 0 : t.maxGold, dia: t.cur === "gold" ? 0 : t.maxDia });
 const priced = (t: Target) => caps(t).gold > 0 || caps(t).dia > 0;
 const limit = (l: Listing, t: Target) => caps(t)[l.cur];

@@ -2,13 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advise, type Save } from "../src/advice";
 import { confirmed, planAdvice, type Plan } from "../src/apply";
-import type { Item } from "../src/item";
-import type { Hero } from "../src/power";
+import { hero, save, sword, team } from "./make";
 
-const hero = (id: number, a: number, over: Partial<Hero> = {}): Hero => ({ id, a, r: 4, b: [60, 60, 60, 60, 60, 60], lv: 50, eq: {}, ...over });
-const sword = (id: number, atk: number, over: object = {}): Item => ({ id, s: "arma", r: 4, nm: "Adagas Sombrias", st: { atk, as: 22, crit: 22 }, eq: 0, ...over }) as Item;
-const team = () => [hero(1, 5), hero(2, 2), hero(3, 3), hero(4, 0), hero(5, 8)];
-const save = (over: Partial<Save> = {}): Save => ({ items: [], heroes: team(), party: [1, 2, 3, 4, 5], prog: { max: 30, cur: 10 }, rend: {}, ...over });
 const strong = { r: 6, b: [100, 100, 100, 100, 100, 100], lv: 80 };
 const last = (p: Plan) => p.steps.flatMap((s) => s.clicks.slice(-1));
 

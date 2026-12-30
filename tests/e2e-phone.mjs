@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 390, height: 800 }, touch: true });
 page.setDefaultTimeout(9000);
 const clean = (modal = false) => page.evaluate((m) => { document.querySelector("#nhOv")?.remove(); document.querySelector("#modal").style.visibility = m ? "" : "hidden"; document.querySelectorAll("[class^=tut]").forEach((e) => e.remove()); }, modal);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page); await page.evaluate(() => { const V = window.__vi; V.S.prog.auto = false; V.saveLocal(); }); await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal()); await clean();
+await quietSeed(page); await page.evaluate(() => { const V = window.__vi; V.S.prog.auto = false; V.saveLocal(); }); await settle(page); await clean();
 const ext = page.locator("#valorcompanion"), see = page.locator("[data-vc-see]"), path = [];
 await ext.locator(".open").click(); await ext.getByRole("tab", { name: "Conselhos" }).click();
 await ext.locator(".adv.see button").first().waitFor(); await page.screenshot({ path: "dist-preview/celular-conselhos.png" });

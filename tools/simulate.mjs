@@ -2,16 +2,15 @@
 // node tools/simulate.mjs [contas] [semente] [arquivo.json]
 // SO_ITENS=1 compara só os itens com o botão do jogo, sem trocar herói, pet nem habilidade.
 // SO_TUDO=1 pula os conselhos um a um e só mede o resultado de aplicar tudo.
-import { build } from "esbuild";
 import { writeFileSync } from "node:fs";
-import { openGame } from "./game.mjs";
+import { bundle, openGame } from "./game.mjs";
 
 const COUNT = +(process.argv[2] ?? 20), FIRST = +(process.argv[3] ?? 1), LIMIT = 75000, PAGES = +(process.env.PAGINAS ?? 4), ONLY_ITEMS = !!process.env.SO_ITENS, ONLY_ALL = ONLY_ITEMS || !!process.env.SO_TUDO;
-const { outputFiles } = await build({ stdin: { contents: 'export { advise } from "./src/advice"; export { planAdvice } from "./src/apply";', resolveDir: ".", loader: "ts" }, bundle: true, format: "iife", globalName: "__vc", write: false, target: "chrome120" });
+const code = await bundle('export { advise } from "./src/advice"; export { planAdvice } from "./src/apply";');
 async function batch(count, first) {
  const { ctx, page } = await openGame();
  try {
-  await page.evaluate(outputFiles[0].text + ";window.__vc=__vc;");
+  await page.evaluate(code);
   return await page.evaluate(async ([count, first, limit, onlyAll, onlyItems]) => {
     const V = window.__vi, S = V.S, C = window.__vc, out = [], from = Date.now(), real = Math.random;
     const FIELDS = ["items", "heroes", "party", "pets"];

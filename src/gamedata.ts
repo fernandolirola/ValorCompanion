@@ -160,10 +160,6 @@ export const FORGE = {
 
 export const DUNGEON_STAGE = [60, 150, 230, 290, 360, 420, 480, 560, 640, 720];
 export const FUSE_CHANCE = [0.4, 0.3, 0.2, 0.1, 0.08, 0.02, 0, 0, 0];
-export const SET_NAME: Record<string, string> = {
-  runico: "Rúnico", bastiao: "Bastião", andarilho: "Andarilho", alado: "Alado", sagrado: "Sagrado", sombrio: "Sombrio", hidra: "Hidra", infinito: "Infinito", travessia: "Travessia",
-  flagelo: "Flagelo", colosso: "Colosso", arauto: "Arauto",
-};
 export const PET_NAME: Record<string, string> = {
   fagulha: "Fagulha", oraculo: "Oráculo", geleco: "Geleco", bruma: "Bruma", lume: "Lume", pedrito: "Pedrito", rubi: "Rubi", trico: "Tricó", aurea: "Áurea", nebula: "Nébula",
   casco: "Casco", foice: "Foice", axo: "Axo", batuque: "Batuque", fiapo: "Fiapo",

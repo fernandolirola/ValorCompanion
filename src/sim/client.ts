@@ -33,11 +33,12 @@ export function makeSim(home: () => ParentNode) {
   async function open(signal: AbortSignal) {
     if (ready) return;
     drop();
-    const code = await gameCode(signal), el = document.createElement("iframe");
+    const el = document.createElement("iframe");
     el.src = chrome.runtime.getURL("sim.html"); el.hidden = true; el.title = "";
     const loaded = new Promise((r) => el.addEventListener("load", r, { once: true }));
     frame = el; home().append(el);
-    await loaded; signal.throwIfAborted();
+    const [code] = await Promise.all([gameCode(signal), loaded]);
+    signal.throwIfAborted();
     const up = next(signal, OPEN);
     el.contentWindow!.postMessage({ code }, "*");
     await up; ready = true;

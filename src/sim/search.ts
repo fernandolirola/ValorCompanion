@@ -1,7 +1,8 @@
 import type { Save } from "../advice";
+import { inPlace } from "../build";
 import { outlook } from "../future";
-import type { Item } from "../item";
-import { heroPower, known, type Hero } from "../power";
+import { pinned } from "../item";
+import { LAST_STAGE, heroPower, itemsIn, known, petIn, type Hero } from "../power";
 import { SLOTS } from "../rules";
 
 export type Unit = { id: number; eq: Record<string, number>; ab: number[] };
@@ -29,62 +30,63 @@ const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / (l.length || 1);
 const PICK = 1000, CHECK = 900000;
 const seeds = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i * 101);
 
+const once = <T>(f: (n: number) => T) => { const seen = new Map<number, T>(); return (n: number): T => { let v = seen.get(n); if (v === undefined) seen.set(n, v = f(n)); return v; }; };
+
 /** O ponto em que a equipe para de vencer. Sobe dobrando o passo e fecha pela metade. */
 export function edge(fight: (at: number) => Fight, near: number, top: number, first = 0): number {
-  const seen = new Map<number, Fight>(), go = (at: number) => { let f = seen.get(at); if (!f) seen.set(at, f = fight(at)); return f; };
+  const go = once(fight);
   let lo = first - 1, hi = top + 1, step = 1, at = Math.max(first, Math.min(top, near));
   if (go(at).win) { lo = at; while (hi > top && lo < top) { at = Math.min(top, lo + step); step *= 2; if (go(at).win) lo = at; else hi = at; } }
   else { hi = at; while (lo < first && hi > first) { at = Math.max(first, hi - step); step *= 2; if (go(at).win) lo = at; else hi = at; } }
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (go(mid).win) lo = mid; else hi = mid; }
-  const last = hi <= top ? seen.get(hi)?.hp : undefined;
+  const last = hi <= top ? go(hi).hp : undefined;
   return lo + (last == null ? 0 : 1 - last);
 }
 
 /** No mapa e na Torre, o fim de cada bloco é mais difícil que o começo do seguinte. A equipe para no primeiro fim que não vence. */
 export function walled(fight: (at: number) => Fight, near: number, size: number, top: number, first = 0): number {
-  const seen = new Map<number, Fight>(), go = (at: number) => { let f = seen.get(at); if (!f) seen.set(at, f = fight(at)); return f; };
+  const go = once(fight);
   let lo = first + Math.floor((Math.max(first, near) - first) / size) * size;
   while (lo + size - 1 < top && go(lo + size - 1).win) lo += size;
   return edge(go, Math.max(lo, near), Math.min(top, lo + size - 1), first);
 }
-const campEdge = (e: Engine, q: Squad, seed: number, near: number) => walled((s) => e.camp(q, seed, s), Math.min(1999, near), 200, 1999);
+const campEdge = (e: Engine, q: Squad, seed: number, near: number) => walled((s) => e.camp(q, seed, s), Math.min(LAST_STAGE, near), 200, LAST_STAGE);
 
 export type Mode = { value(q: Squad, seed: number, near: number): number; start: number; least: number };
 
 const NOTCH = 0.02, REACH = 200;
 /** Quanto a equipe pode perder de força e ainda vencer a fase, em logaritmo. Contar fases empataria todas as versões que param na mesma barreira. */
 export const campMode = (e: Engine, stage: number): Mode => ({ start: 0, least: 0.02, value: (q, seed, from) => -NOTCH * (REACH - edge((n) => e.camp(q, seed, stage, Math.exp((REACH - n) * NOTCH)), Math.round(REACH + from / NOTCH), 2 * REACH)) });
-export const nextStage = (e: Engine, q: Squad, near: number) => Math.min(1999, campEdge(e, q, PICK, near) + 1);
+export const nextStage = (e: Engine, q: Squad, near: number) => Math.min(LAST_STAGE, campEdge(e, q, PICK, near) + 1);
 export const towerMode = (e: Engine): Mode => ({ start: 1, least: 0.1, value: (q, seed, from) => walled((f) => e.tower(q, seed, f), Math.floor(from), 10, 500, 1) });
 /** A mesma equipe vale para as seis masmorras no jogo, então a nota é a média das seis. */
 export const dungeonMode = (e: Engine): Mode => ({ start: 1, least: 0.05, value: (q, seed, from) => mean(Array.from({ length: 6 }, (_, di) => edge((lv) => e.dungeon(q, seed, di, lv), Math.floor(from), 10, 1))) });
 
 type Change = { on: string[]; make: (q: Squad) => Squad | null };
 
-/** Troca um titular por alguém da reserva, com os itens próprios ou com os do titular. */
-/** Com lasting, deixa de fora quem só vence por estar em nível mais alto. */
+/** Troca um titular por alguém da reserva, com os itens próprios ou com os do titular. Com lasting, deixa de fora quem só vence por estar em nível mais alto. */
 export function swaps(s: Save, q: Squad, bench = 8, lasting = false): Change[] {
   const hero = (id: number) => s.heroes.find((h) => h.id === id)!, byId = new Map(s.items.map((it) => [it.id!, it]));
-  const gear = (eq: Record<string, number>) => Object.values(eq).map((id) => byId.get(id)).filter((it): it is Item => !!it), pet = (h: Hero) => (h.pt ? s.pets?.[h.pt] ?? null : null);
-  const pinned = (u: Unit) => gear(u.eq).some((it) => (it as { pn?: number }).pn), dressed = [...q].sort((a, b) => gear(b.eq).length - gear(a.eq).length)[0];
+  const gear = (eq: Record<string, number>) => itemsIn(byId, eq), pet = (h: Hero) => petIn(s, h);
+  const fixed = (u: Unit) => gear(u.eq).some(pinned), dressed = [...q].sort((a, b) => gear(b.eq).length - gear(a.eq).length)[0];
   const rest = s.heroes.filter((h) => !h.ex && known(h) && !q.some((u) => u.id === h.id));
   const ranked = rest.map((h) => ({ h, p: heroPower(h, gear(dressed?.eq ?? {}), pet(h)) })).sort((a, b) => b.p - a.p).slice(0, bench);
   return ranked.flatMap(({ h }) => q.flatMap((out) => {
     if (lasting && outlook(h, hero(out.id)) < 0) return [];
     if (q.some((u) => u !== out && hero(u.id).a === h.a)) return [];
-    const own = heroPower(h, gear(h.eq ?? {}), pet(h)), lent = pinned(out) ? 0 : heroPower(h, gear(out.eq), pet(h)), eq = lent > own ? out.eq : h.eq ?? {};
+    const own = heroPower(h, gear(h.eq ?? {}), pet(h)), lent = fixed(out) ? 0 : heroPower(h, gear(out.eq), pet(h)), eq = lent > own ? out.eq : h.eq ?? {};
     return [{ on: [`in${h.id}`, `a${h.a}`, `out${out.id}`], make: (now: Squad) => now.some((u) => u.id === out.id) ? now.map((u) => (u.id === out.id ? { id: h.id, eq, ab: h.ab ?? [0, 1] } : u)) : null }];
   }));
 }
 
 /** Equipes inteiras já vestidas e, em cada espaço, os itens livres que mais prometem. */
-export function gears(s: Save, q: Squad, whole: Record<string, Record<string, number>>[], each = 2): Change[] {
-  const hero = (id: number) => s.heroes.find((h) => h.id === id)!, byId = new Map(s.items.map((it) => [it.id!, it])), pin = (id?: number) => !!(byId.get(id!) as { pn?: number } | undefined)?.pn;
+export function gears(s: Save, q: Squad, whole: Record<string, Record<string, number>>[]): Change[] {
+  const hero = (id: number) => s.heroes.find((h) => h.id === id)!, byId = new Map(s.items.map((it) => [it.id!, it]));
   const all = whole.map((w): Change => ({ on: ["whole"], make: (now) => now.map((u) => ({ ...u, eq: { ...(w[u.id] ?? u.eq) } })) }));
-  const loose = s.items.filter((it) => !(it as { eq?: number }).eq);
+  const loose = s.items.filter((it) => !it.eq);
   return [...all, ...q.flatMap((u) => {
-    const h = hero(u.id), pet = h.pt ? s.pets?.[h.pt] ?? null : null, power = (eq: Record<string, number>) => heroPower(h, Object.values(eq).map((id) => byId.get(id)).filter((it): it is Item => !!it), pet);
-    return SLOTS.flatMap((slot) => pin(u.eq[slot]) ? [] : loose.filter((it) => it.s === slot).map((it) => ({ it, p: power({ ...u.eq, [slot]: it.id! }) })).sort((a, b) => b.p - a.p).slice(0, each).map(({ it }): Change => ({
+    const h = hero(u.id), pet = petIn(s, h), power = (eq: Record<string, number>) => heroPower(h, itemsIn(byId, eq), pet);
+    return SLOTS.flatMap((slot) => pinned(byId.get(u.eq[slot])) ? [] : loose.filter((it) => it.s === slot).map((it) => ({ it, p: power({ ...u.eq, [slot]: it.id! }) })).sort((a, b) => b.p - a.p).slice(0, 2).map(({ it }): Change => ({
       on: [`${u.id}${slot}`, `it${it.id}`],
       make: (now) => now.some((x) => Object.values(x.eq).includes(it.id!)) ? null : now.map((x) => (x.id === u.id ? { ...x, eq: { ...x.eq, [slot]: it.id! } } : x)),
     })));
@@ -97,7 +99,7 @@ export function skills(e: Engine, q: Squad): Change[] {
     const n = e.abilities(u.id), out: Change[] = [];
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
       if (u.ab.includes(a) && u.ab.includes(b)) continue;
-      const ab = u.ab[0] === b || u.ab[1] === a ? [b, a] : [a, b];
+      const ab = inPlace(u.ab, [a, b]);
       out.push({ on: [`ab${u.id}`], make: (now) => now.map((x) => (x.id === u.id ? { ...x, ab } : x)) });
     }
     return out;
@@ -106,10 +108,7 @@ export function skills(e: Engine, q: Squad): Change[] {
 
 /** Testa todas as mudanças com poucas lutas, corta as piores, junta as que somam e confere o resultado com lutas novas. */
 export async function climb(mode: Mode, base: Squad, changes: Change[], tick: Tick): Promise<Best> {
-  const at = new Map<number, number>();
-  const run = (q: Squad, seed: number) => mode.value(q, seed, at.get(seed) ?? start);
-  let start = mode.start;
-  start = mode.value(base, PICK, start);
+  const start = mode.value(base, PICK, mode.start), run = (q: Squad, seed: number) => mode.value(q, seed, start);
   const CUT = [{ keep: 12, n: 1 }, { keep: 5, n: 2 }, { keep: 5, n: 3 }], FINAL = 14;
   const total = changes.length + 12 * 2 + 5 * 3 + 5 * 6 + FINAL * 2;
   let done = 0, used = 0;
@@ -153,16 +152,18 @@ export async function farm(e: Engine, q: Squad, s: Save, xpAt: (stage: number) =
   for (let x = last; x >= first && list.length < 40; x -= x > last - 25 ? 1 : 5) list.push(x);
   const rough: ReturnType<typeof rate>[] = [];
   for (const x of list) { rough.push(rate(x, PICK, 3)); await tick((9 + rough.length) / 60); }
+  // A mesma fase costuma render mais nos dois, então cada uma é conferida uma vez só.
+  const check = once((stage: number) => rate(stage, CHECK, 12));
   const pick = (k: "gold" | "xp") => {
-    const good = rough.filter((r) => r.wins === 1).sort((a, b) => b[k] - a[k]).slice(0, 4).map((r) => rate(r.stage, CHECK, 12)).filter((r) => r.wins > 0.9).sort((a, b) => b[k] - a[k]);
+    const good = rough.filter((r) => r.wins === 1).sort((a, b) => b[k] - a[k]).slice(0, 4).map((r) => check(r.stage)).filter((r) => r.wins > 0.9).sort((a, b) => b[k] - a[k]);
     return good[0] ?? null;
   };
   const gold = pick("gold"), xp = pick("xp");
   await tick(0.95);
-  return { limit, gold, xp, now: cur <= open ? rate(cur, CHECK, 12) : null };
+  return { limit, gold, xp, now: cur <= open ? check(cur) : null };
 }
 
-export type Crossing = { team: Runner[]; wins: number; hp: number };
+export type Crossing = { team: Runner[]; wins: number };
 
 /** Testa os trios com kits comuns da função e depois ajusta kit e habilidades dos quatro melhores. */
 export async function cross(e: Engine, pool: (Runner & { role: string; skills: number })[], kits: string[], tick: Tick): Promise<Crossing> {
@@ -192,5 +193,5 @@ export async function cross(e: Engine, pool: (Runner & { role: string; skills: n
     if (fresh > best.v) best = { t, v: fresh };
   }
   const end = seeds(CHECK + 70000, 10).flatMap((s) => e.cross(best.t, s));
-  return { team: best.t, wins: mean(end.map((f) => f.win)), hp: mean(end.map((f) => f.hp ?? 0)) };
+  return { team: best.t, wins: mean(end.map((f) => f.win)) };
 }

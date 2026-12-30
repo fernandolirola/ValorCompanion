@@ -96,7 +96,8 @@ A porcentagem do alvo compara o anúncio com o preço estimado.
 **Preço estimado**: regressão (ridge) do logaritmo do preço sobre os anúncios vistos nos últimos 14 dias, com moeda, raridade, peça, conjunto, nota, força na melhor função e refino. Em herói contam função, Potencial, nível e Brilhante, e em pet, as linhas. Item, herói e pet têm contas separadas.
 - Anúncio recente pesa mais, e preço absurdo pesa menos a cada passada. Leilões e anúncios próprios não entram.
 - Exige 30 anúncios na moeda e 5 da mesma raridade. Cada anúncio é previsto por uma conta que não o viu, e a estimativa some quando o erro do meio passa do dobro.
-- São preços pedidos, que podem ser maiores do que os de venda.
+- São preços pedidos, que podem ser maiores do que os de venda. Quando a janela Anunciar do jogo mostra o Preço sugerido, que vem de vendas, a extensão guarda a distância entre ele e a estimativa por 14 dias e corrige os itens ou heróis da mesma moeda. A mesma raridade pesa mais, e poucas vendas corrigem só uma parte. Pets não têm essa sugestão no jogo. Nada é consultado além do que o jogador abre.
+- Em um mercado inventado em que pedem 2,5 vezes o valor, o erro do meio caiu de 145% para 95% com uma venda vista, 48% com três e 20% com dez.
 - Em um mercado inventado, com 10% de preços absurdos, o erro do meio foi de 20% com 120 anúncios e 13% com 1000. O preço do meio, usado até a 0.6.2, errava 79% e 64%. Não foi medido com preços reais.
 - O botão Carregar até estimar usa o Ver mais anúncios do jogo, até 8 páginas, depois de um clique do jogador.
 

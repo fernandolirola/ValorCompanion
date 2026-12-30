@@ -14,6 +14,8 @@ export function icon(name: keyof typeof SHAPE) {
   return e;
 }
 
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 type Kid = Node | string | null | undefined | false;
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -27,3 +29,4 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
   e.append(...kids.filter((x): x is Node | string => x != null && x !== false));
   return e;
 }
+export const closeButton = (label: string, onclick: () => void) => h("button", { className: "btn x sq", type: "button", "aria-label": label, onclick }, icon("close"));

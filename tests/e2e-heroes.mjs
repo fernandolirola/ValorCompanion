@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 1400, height: 1000 } });
 page.setDefaultTimeout(20000);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
+await quietSeed(page);
 await page.evaluate(() => {
   const V = window.__vi;
   for (let i = 0; i < 27; i++) { const h = V.genHero(i % V.AGENTS.length, i % 9); h.lv = 120 + i; h.nw = false; if (i % 5 === 4 && h.r >= 3) { h.br = 1; h.b = h.b.map((v) => Math.round(v * 1.2)); } V.S.heroes.push(h); }
   V.S.heroes.at(-1).b = V.S.heroes.at(-1).b.map(() => 150);
   V.rebuildMaps(); V.saveLocal();
 });
-await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
+await settle(page);
 const check = async (name, sel, attr, least, full = true) => {
   const rows = await page.evaluate(([s, a]) => [...document.querySelectorAll(s)].map((e) => {
     const h = window.__vi.S.heroes.find((x) => x.id === Number(e.dataset[a].replace(/\D+/, ""))), b = e.querySelector(".vc-p"), c = e.getBoundingClientRect(), r = b?.getBoundingClientRect(), lv = e.querySelector(".agc .lvb")?.getBoundingClientRect() ?? (e.matches(".agc") ? e.querySelector(".lvb")?.getBoundingClientRect() : null);

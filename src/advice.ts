@@ -1,17 +1,17 @@
 import { buildOf, buildSkills, sameSkills } from "./build";
 import { FORGE, SHOWN_NAME, type Build } from "./gamedata";
 import { catchUp, outlook } from "./future";
-import { refineOf, type Item } from "./item";
-import { dungeonPower, heroPower, known, roleOf, stagePower, towerPower, type Hero, type Pet } from "./power";
+import { pinned, refineOf, type Item } from "./item";
+import { dungeonPower, heroPower, itemsIn, known, roleOf, stagePower, towerPower, type Hero, type Pet } from "./power";
 import { REFINE, SLOT_NAME, type Role, type Slot } from "./rules";
-import { quality } from "./item";
-import { spareItems, teamOf, type Outfit, type Use } from "./team";
+import { spareItems, teamOf, towerGear, type Outfit, type Use } from "./team";
 
 export type StageLog = { t: number; g: number; x: number; f?: number; c: number[]; p: number };
 export type Save = {
   items: Item[]; heroes: Hero[]; party: (number | null)[]; pets?: Record<string, Pet>; gold?: number; frag?: number;
   prog?: { max: number; cur: number }; rend?: Record<string, StageLog>;
   play?: number; cd?: Record<string, number>; dung?: { lv?: Record<string, number> }; twt?: number[]; twEq?: Record<string, Record<string, number>>; set?: { eqAsk?: boolean; bld?: Record<string, string> };
+  pvp?: { atk?: number[]; def?: number[] }; gbt?: number[]; presets?: ({ ids?: number[] } | null)[];
   invCap?: number; heroCap?: number; bst?: Record<string, number>;
 };
 
@@ -34,13 +34,22 @@ export type Advice = {
 };
 
 /** O jogo também só mostra o rendimento depois de 30 s de luta na fase. */
-const MIN_SECONDS = 30;
+export const MIN_SECONDS = 30;
 const MIN_GAIN = 0.005, STALE = 0.8, TRAINS = 3, MIN_FUTURE = 0.05, TRAIN_HOURS = 24 * 30;
 
+const perMin = (stage: number, r: StageLog) => ({ stage, gold: r.g / (r.t / 60), xp: r.x / (r.t / 60), p: r.p });
+/** O rendimento medido na fase de agora. */
+export function farmNow(s: Save): Farm["now"] {
+  const cur = s.prog?.cur ?? 0, r = s.rend?.[cur];
+  if (cur < 0 || cur > (s.prog?.max ?? 0) || !r || !(r.t >= MIN_SECONDS)) return null;
+  const { gold, xp } = perMin(cur, r);
+  return { stage: cur, gold, xp };
+}
+
 export function farmAdvice(s: Save, power: number): Farm {
-  const max = s.prog?.max ?? 0, cur = s.prog?.cur ?? 0;
+  const max = s.prog?.max ?? 0;
   const rows = Object.entries(s.rend ?? {}).map(([k, r]) => ({ stage: +k, r })).filter(({ stage, r }) => stage >= 0 && stage <= max && r?.t >= MIN_SECONDS)
-    .map(({ stage, r }) => ({ stage, gold: r.g / (r.t / 60), xp: r.x / (r.t / 60), p: r.p }));
+    .map(({ stage, r }) => perMin(stage, r));
   const best = (k: "gold" | "xp"): Rate | null => {
     const top = rows.reduce<(typeof rows)[number] | null>((a, b) => (b[k] > (a?.[k] ?? 0) ? b : a), null);
     return top && { stage: top.stage, perMin: top[k] };
@@ -49,31 +58,31 @@ export function farmAdvice(s: Save, power: number): Farm {
   for (let i = max; i >= 0; i--) if (stagePower(i) <= power) { tryStage = i; break; }
   const seen = rows.find((r) => r.stage === tryStage), gold = best("gold"), xp = best("xp");
   if (tryStage != null && ((seen && seen.p >= power * STALE) || tryStage <= Math.max(gold?.stage ?? -1, xp?.stage ?? -1))) tryStage = null;
-  const now = rows.find((r) => r.stage === cur);
-  return { gold, xp, now: now ? { stage: cur, gold: now.gold, xp: now.xp } : null, tryStage };
+  return { gold, xp, now: farmNow(s), tryStage };
 }
 
+const failsOf = (it: Item, lv: number) => Math.max(0, Math.floor(it.rpf?.[lv] ?? 0));
+const chanceOf = (lv: number, fails: number) => Math.min(1, FORGE.chance[lv] + FORGE.pity * fails);
+
 /** Fragmentos em média até o próximo nível, contando as falhas e o nível que cada uma tira. */
-export function refineCost(it: Item & { rpf?: Record<string, number> }): number {
+export function refineCost(it: Item): number {
   const need: number[] = [];
   const go = (lv: number, fails: number): number => {
-    const p = Math.min(1, FORGE.chance[lv] + FORGE.pity * fails);
+    const p = chanceOf(lv, fails);
     return FORGE.frag[lv] + (p < 1 ? (1 - p) * ((need[lv - 1] ?? 0) + go(lv, fails + 1)) : 0);
   };
   const to = refineOf(it);
   for (let lv = 0; lv < to; lv++) need[lv] = go(lv, 0);
-  return go(to, Math.max(0, Math.floor(it.rpf?.[to] ?? 0)));
+  return go(to, failsOf(it, to));
 }
 
-const TOWER_OPENS = 100, TOWER_LIMIT = 500;
+export const TOWER_OPENS = 100;
+const TOWER_LIMIT = 500;
 
 export function modesAdvice(s: Save, power: number): Modes {
-  const t = teamOf(s), used = new Set<number>();
+  const t = teamOf(s);
   const climbers = (s.twt?.length ? s.twt : s.party).map((id) => s.heroes.find((h) => h.id === id)).filter((h): h is Hero => !!h && known(h) && !h.ex).slice(0, 5);
-  const climb = t ? climbers.reduce((sum, h) => {
-    const gear = Object.values(s.twEq?.[h.id] ?? h.eq ?? {}).filter((id) => !used.has(id)).map((id) => { used.add(id); return t.byId.get(id); }).filter((it): it is Item => !!it);
-    return sum + heroPower(h, gear, t.petOf(h));
-  }, 0) : 0;
+  const gear = towerGear(s, climbers), climb = t ? climbers.reduce((sum, h, i) => sum + heroPower(h, itemsIn(t.byId, gear[i]), t.petOf(h)), 0) : 0;
   let tower = 0;
   if ((s.prog?.max ?? 0) >= TOWER_OPENS) while (tower < TOWER_LIMIT && towerPower(tower + 1) <= climb) tower++;
   const dungeons = (Object.keys(SLOT_NAME) as Slot[]).flatMap((slot) => {
@@ -93,14 +102,14 @@ export function advise(s: Save, kept: Kept = {}): Advice | null {
     const rest = party.filter((h) => h !== out);
     return rest.every((h) => h.a !== c.a) && must.every((r) => roleOf(c) === r || rest.some((h) => roleOf(h) === r));
   };
-  const pinned = (h: Hero) => gearOf(h).some((it) => (it as { pn?: number }).pn);
+  const fixed = (h: Hero) => gearOf(h).some(pinned);
   const farm = farmAdvice(s, power), swaps: (Swap & { later: number })[] = [], ready: Train[] = [];
   for (const c of s.heroes) {
     if (party.includes(c) || c.ex || !known(c)) continue;
     const alone = heroPower(c, gearOf(c), petOf(c));
     for (const out of party) {
       if (!fits(c, out)) continue;
-      const old = own.get(out.id)!, dressed = pinned(out) ? 0 : heroPower(c, gearOf(out), petOf(c));
+      const old = own.get(out.id)!, dressed = fixed(out) ? 0 : heroPower(c, gearOf(out), petOf(c));
       const gain = (Math.max(alone, dressed) - old) / power, later = outlook(c, out), same = roleOf(c) === roleOf(out);
       // Um herói pior no mesmo nível só ganha hoje por estar mais treinado. Trocar por ele gasta a EXP no herói errado.
       if (gain >= MIN_GAIN) { if (later >= (same ? 0 : MIN_FUTURE)) swaps.push({ in: c, out, gear: dressed > alone, gain, later }); continue; }
@@ -118,23 +127,25 @@ export function advise(s: Save, kept: Kept = {}): Advice | null {
   }
 
   const worn = new Set(outfits.flatMap((o) => o.gear)), dressed = new Set(outfits.map((o) => o.hero)), loose = new Set(t.loose.filter((it) => !worn.has(it)));
-  const wear = new Map(party.map((h) => [h.id, gearOf(h)])), score = new Map(own), equips: Equip[] = [];
+  const wear = new Map(party.map((h) => [h.id, gearOf(h)])), score = new Map(own), equips: Equip[] = [], powers = new Map(party.map((h) => [h.id, new Map<Item, number>()]));
   while (equips.length < 5) {
-    let best: (Equip & { gear: Item[]; p: number }) | null = null;
+    let best: (Equip & { p: number }) | null = null;
     for (const hero of party) {
       if (dressed.has(hero)) continue;
-      const now = wear.get(hero.id)!;
+      const now = wear.get(hero.id)!, seen = powers.get(hero.id)!;
       for (const item of loose) {
         const old = now.find((x) => x.s === item.s) ?? null;
-        if ((old as { pn?: number } | null)?.pn) continue;
-        const gear = [...now.filter((x) => x !== old), item], p = heroPower(hero, gear, petOf(hero)), gain = (p - score.get(hero.id)!) / power;
-        if (gain >= MIN_GAIN && gain > (best?.gain ?? 0)) best = { hero, item, old, gain, gear, p };
+        if (pinned(old)) continue;
+        let p = seen.get(item);
+        if (p == null) seen.set(item, p = heroPower(hero, [...now.filter((x) => x !== old), item], petOf(hero)));
+        const gain = (p - score.get(hero.id)!) / power;
+        if (gain >= MIN_GAIN && gain > (best?.gain ?? 0)) best = { hero, item, old, gain, p };
       }
     }
     if (!best) break;
-    const { gear, p, ...equip } = best;
-    equips.push(equip); loose.delete(best.item); wear.set(best.hero.id, gear); score.set(best.hero.id, p);
-    if (best.old) loose.add(best.old);
+    const { p, ...equip } = best, { hero, item, old } = equip;
+    equips.push(equip); loose.delete(item); wear.set(hero.id, [...wear.get(hero.id)!.filter((x) => x !== old), item]); score.set(hero.id, p); powers.get(hero.id)!.clear();
+    if (old) loose.add(old);
   }
 
   const inUse = new Set(t.busy.map((h) => h.pt)), taken = new Set<string>(), pets: PetPick[] = [];
@@ -154,12 +165,11 @@ export function advise(s: Save, kept: Kept = {}): Advice | null {
     const lv = refineOf(item);
     if (lv >= REFINE.length - 1) continue;
     const next = gearOf(hero).map((x) => (x === item ? { ...x, rf: lv + 1 } : x)), gain = (heroPower(hero, next, petOf(hero)) - own.get(hero.id)!) / power;
-    const fails = Math.max(0, Math.floor((item as { rpf?: Record<string, number> }).rpf?.[lv] ?? 0));
-    if (gain >= 0.001) refines.push({ hero, item, gain, frag: Math.round(refineCost(item)), chance: Math.min(1, FORGE.chance[lv] + FORGE.pity * fails), missing: Math.max(0, FORGE.frag[lv] - Math.floor(s.frag ?? 0)) });
+    if (gain >= 0.001) refines.push({ hero, item, gain, frag: Math.round(refineCost(item)), chance: chanceOf(lv, failsOf(item, lv)), missing: Math.max(0, FORGE.frag[lv] - Math.floor(s.frag ?? 0)) });
   }
   refines.sort((a, b) => b.gain / b.frag - a.gain / a.frag);
   const spare: Record<Use, Item[]> = { sell: [], fuse: [], list: [] };
-  for (const [id, use] of spareItems(t, s, quality)) spare[use].push(t.byId.get(id)!);
+  for (const [id, use] of spareItems(t, s)) spare[use].push(t.byId.get(id)!);
   // O cache de teamOf não olha as habilidades, então elas vêm do save.
   const skills = party.flatMap(({ id }) => {
     const hero = s.heroes.find((h) => h.id === id)!;

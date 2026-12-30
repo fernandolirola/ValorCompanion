@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { openGame } from "../tools/game.mjs";
-import { seed } from "../tools/fixtures.mjs";
+import { quietSeed, settle } from "../tools/fixtures.mjs";
 
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 1400, height: 1000 } });
 page.setDefaultTimeout(9000);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
+await quietSeed(page);
 const setup = () => page.evaluate(() => {
   const V = window.__vi, S = V.S;
   let n = 23; const rnd = Math.random; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
@@ -19,7 +19,7 @@ const look = () => page.evaluate(() => {
   const V = window.__vi, S = V.S, party = S.party.map((id) => S.heroes.find((h) => h.id === id));
   return { party: [...S.party], power: party.reduce((a, h) => a + V.heroCalc(h).power, 0), items: S.items.length, heroes: S.heroes.length, frag: S.frag, rf: S.items.reduce((a, i) => a + (i.rf || 0), 0), pets: party.filter((h) => h.pt).length, wear: party.map((h) => JSON.stringify([h.id, Object.entries(h.eq).filter((x) => x[1]).sort(), h.pt ?? "", h.ab])), lv: party.map((h) => h.lv) };
 });
-await setup(); await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
+await setup(); await settle(page);
 const ext = page.locator("#valorcompanion"), panel = ext.locator(".panel"), status = panel.locator(".apply p");
 const go = ext.getByRole("button", { name: "Aplicar conselhos" }), stop = ext.getByRole("button", { name: "Parar" });
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Conselhos" }).click();

@@ -2,6 +2,7 @@
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { build } from "esbuild";
 import { chromium } from "playwright";
 
 const SITE = "https://valoridle.com.br";
@@ -35,6 +36,12 @@ async function fetchSite(route) {
     body = body.toString("utf8").replace(/const FIREBASE_CONFIG=\{[^}]*\}/, "const FIREBASE_CONFIG=null");
   }
   await route.fulfill({ status: f.status, contentType: f.contentType, body, headers: f.csp ? { "content-security-policy": f.csp } : {} });
+}
+
+/** Monta um pedaço da extensão para rodar dentro da página, em window.__vc. */
+export async function bundle(contents) {
+  const { outputFiles } = await build({ stdin: { contents, resolveDir: ".", loader: "ts" }, bundle: true, format: "iife", globalName: "__vc", write: false, target: "chrome120" });
+  return `${outputFiles[0].text};window.__vc=__vc;`;
 }
 
 export async function openGame({ extension = false, viewport = { width: 1440, height: 900 }, touch = false } = {}) {

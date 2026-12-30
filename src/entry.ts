@@ -1,20 +1,20 @@
 import { makeAlerts } from "./alerts";
 import { cleanRules } from "./filter";
-import { cleanAims, type Aim } from "./goals";
-import { cleanBefore, type Before } from "./goto";
+import { cleanAims } from "./goals";
+import { cleanBefore } from "./goto";
 import { cleanHistory, record } from "./history";
 import { cleanTargets } from "./market";
 import { cleanPaid, keyOfItem, makePaid, type PaidBook } from "./paid";
-import { makePrices } from "./prices";
+import { makePrices, type Ask } from "./prices";
 import { teamOf } from "./team";
 import type { Kept } from "./advice";
 import { alive, store } from "./alive";
-import { savedAccount, savedGame, savedItems } from "./save";
-import { BUY, CARDS, HEROES, HISTORY, LISTINGS, buying, historyOf, itemOf, listingOf } from "./scan";
+import { perAccount, savedAccount, savedGame, savedItems } from "./save";
+import { BUY, CARDS, HEROES, HISTORY, LISTINGS, buying, historyOf, itemOf, listingOf, soldOf } from "./scan";
 import { h } from "./ui/dom";
 import { makeMore } from "./ui/more";
-import { paint, paintHeroes, paidText, worthText, type Options } from "./ui/marks";
-import { makePanel, type State } from "./ui/panel";
+import { paint, paintHeroes, paidText, worthText, type Options, type State } from "./ui/marks";
+import { makePanel } from "./ui/panel";
 import { makeNotice } from "./ui/notice";
 import { makeSniper } from "./ui/sniper";
 import type { Tested } from "./gear";
@@ -25,11 +25,13 @@ import { place, tooltipBody } from "./ui/tooltip";
 const DEFAULTS: Options = { marks: true, tips: true, dim: true, sound: true, alerts: true, bag: true, boost: true };
 
 async function start() {
-  const saved = await chrome.storage.local.get(["opt", "rules", "targets", "seen", "asks", "paid", "history", "before", "aims", "kept", "tested"]);
-  const prices = makePrices(saved.asks, (rows) => store({ asks: rows })), history = cleanHistory(saved.history), undo = cleanBefore(saved.before), aims = cleanAims(saved.aims);
-  const saveAims = (a: Aim[]) => { aims[savedAccount()] = a; store({ aims }); };
-  const keep = (b: Before | null) => { if (b) undo[savedAccount()] = b; else delete undo[savedAccount()]; store({ before: undo }); };
-  const kept = (saved.kept ?? {}) as Record<string, Kept>, saveKept = (k: Kept) => { kept[savedAccount()] = { ...kept[savedAccount()], ...k }; store({ kept }); };
+  const saved = await chrome.storage.local.get(["opt", "rules", "targets", "seen", "asks", "sales", "paid", "history", "before", "aims", "kept", "tested"]);
+  let saving = 0, asks: Ask[] = [];
+  // Cada página do Mercado traz anúncios novos, e a tabela inteira é gravada de uma vez.
+  const saveAsks = (rows: Ask[]) => { asks = rows; saving ||= window.setTimeout(() => { saving = 0; store({ asks }); }, 1000); };
+  const prices = makePrices(saved.asks, saveAsks, Date.now, saved.sales, (sales) => store({ sales })), history = cleanHistory(saved.history);
+  const aims = perAccount("aims", cleanAims(saved.aims)), before = perAccount("before", cleanBefore(saved.before));
+  const kept = perAccount("kept", (saved.kept ?? {}) as Record<string, Kept>);
   const paid = cleanPaid(saved.paid), books: Record<string, PaidBook> = {};
   const book = () => { const a = savedAccount(); return books[a] ??= makePaid(paid[a] ??= [], () => store({ paid })); };
   const stock = () => ({ items: savedItems().values(), heroes: savedGame()?.heroes ?? [], pets: savedGame()?.pets });
@@ -40,14 +42,15 @@ async function start() {
     rows.forEach((e) => logged.add(e));
     book().learn(rows.map((e) => historyOf(e)).filter((p) => p != null), stock());
   };
-  const tested = (saved.tested && typeof saved.tested === "object" ? saved.tested : {}) as Record<string, Tested>;
+  const readSale = () => { const x = soldOf(savedItems()); if (x) prices.sold(x.listing, x.price, x.same); };
+  const tested = perAccount("tested", (saved.tested ?? {}) as Record<string, Tested>);
   const state: State = { opt: { ...DEFAULTS, ...(saved.opt as Partial<Options>) }, rules: cleanRules(saved.rules), targets: cleanTargets(saved.targets) };
 
   const host = h("div", { id: "valorcompanion" }), root = host.attachShadow({ mode: "open" });
   const tip = h("div", { className: "float", role: "tooltip" });
   let writing = 0;
-  const scan = (cards?: Iterable<HTMLElement>) => { if (!cards) { paintHeroes(state.opt.marks); readHistory(); } sniper.update(paint(state.rules, state.targets, state.opt, prices, book(), cards), !cards); if (!cards) more.mark(); ui.tick(); settleSoon(); };
-  const listings = () => [...document.querySelectorAll<HTMLElement>(LISTINGS)].map((el) => listingOf(el, itemOf(el, savedItems()))).filter((l) => l != null);
+  const scan = (cards?: Iterable<HTMLElement>) => { if (!cards) { paintHeroes(state.opt.marks); readHistory(); readSale(); } sniper.update(paint(state, prices, book(), cards), !cards); if (!cards) more.mark(); ui.tick(); settleSoon(); };
+  const listings = () => { const save = savedItems(); return [...document.querySelectorAll<HTMLElement>(LISTINGS)].map((el) => listingOf(el, itemOf(el, save))).filter((l) => l != null); };
   const more = makeMore(prices, () => (state.opt.marks ? listings() : []), () => scan());
   // A conta dos conjuntos é longa, então roda aos poucos nas folgas do navegador.
   let settling = false;
@@ -71,7 +74,7 @@ async function start() {
     sound: () => state.opt.sound, editing: () => ui.editing(),
   });
   const guide = makeGuide(), notice = makeNotice(), ready = makeAlerts();
-  const ui = makePanel({ state, items: () => savedItems().values(), game: savedGame, days: () => history[savedAccount()] ?? [], pricesReady: () => prices.size() >= 30, onScreen: sniper.count, changed, aims: () => aims[savedAccount()] ?? [], saveAims, before: () => undo[savedAccount()] ?? null, keep, kept: () => kept[savedAccount()] ?? {}, saveKept, tested: () => tested[savedAccount()] ?? null, saveTested: (t) => { tested[savedAccount()] = t; store({ tested }); }, see: guide.start, stopSee: guide.stop });
+  const ui = makePanel({ state, items: () => savedItems().values(), game: savedGame, days: () => history[savedAccount()] ?? [], pricesReady: prices.ready, onScreen: sniper.count, changed, aims, before, kept, tested, see: guide.start, stopSee: guide.stop });
   root.append(h("style", {}, CSS), h("div", { className: "root" }, ui.button, h("div", { className: "stack" }, notice.box, sniper.box), ui.panel, tip));
   document.body.append(host);
   // O jogo tem atalhos de teclado; o que se digita no painel fica no painel.
@@ -90,7 +93,7 @@ async function start() {
     const it = el && itemOf(el, savedItems());
     if (!el || !it || el.querySelector("[data-vcr]")) return hide();
     over = el;
-    const saved = savedItems().get(it.id!) === it, bought = saved && book().of(keyOfItem(it), (it as { c?: { o?: string } }).c?.o);
+    const saved = savedItems().get(it.id!) === it, bought = saved && book().of(keyOfItem(it), it.c?.o);
     const worth = saved ? worthText(it, prices) : "";
     tip.replaceChildren(tooltipBody(it, state.rules, [...(bought ? [["Você pagou", paidText(bought)] as [string, string]] : []), ...(worth ? [["Preço estimado", worth] as [string, string]] : [])]));
     place(tip, el, e.clientX);
@@ -144,7 +147,7 @@ async function start() {
   // A cópia antiga não consegue mais salvar nem simular, então se desliga.
   const checking = setInterval(() => {
     if (alive()) return;
-    clearInterval(checking); clearInterval(following); clearTimeout(writing);
+    clearInterval(checking); clearInterval(following); clearTimeout(writing); clearTimeout(saving);
     life.abort(); watch.disconnect(); guide.stop(); more.stop(); hide();
     for (const el of [ui.button, ui.panel, sniper.box, root.querySelector("iframe")]) el?.remove();
     notice.show(["ValorCompanion recarregado. Aperte F5 no jogo."], false);

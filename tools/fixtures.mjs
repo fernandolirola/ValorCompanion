@@ -29,3 +29,7 @@ export const market = (page) => page.evaluate(() => {
   const rows = V.S.items.slice(0, 10).map((o, i) => ({ id: "a" + i, kind: "item", nm: o.nm, r: o.r, obj: o, seller: "x", sn: "Vendedor", mode: "fix", price: 1000 * (i + 1), cur: "gold", bids: [], exp: Date.now() + 9e6 }));
   document.querySelector("#panel").innerHTML = `<section class="sec"><div class="grid mk-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${rows.map(V.mkCard).join("")}</div></section>`;
 });
+/** Prepara a conta sem a janela de novidades por cima. */
+export const quietSeed = async (page) => { await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page); };
+/** Espera a janela que o jogo abre sozinho e fecha. */
+export const settle = async (page) => { await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal()); };

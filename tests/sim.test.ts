@@ -4,9 +4,10 @@ import type { Save } from "../src/advice";
 import type { Item } from "../src/item";
 import type { Hero } from "../src/power";
 import { campMode, climb, cross, edge, farm, skills, swaps, walled, type Engine, type Squad } from "../src/sim/search";
+import * as make from "./make";
 
-const hero = (id: number, a: number, over: Partial<Hero> = {}): Hero => ({ id, a, r: 4, b: [60, 60, 60, 60, 60, 60], lv: 50, eq: {}, ab: [0, 1], ...over });
-const save = (over: Partial<Save> = {}): Save => ({ items: [], heroes: [hero(1, 5), hero(2, 2), hero(3, 3), hero(4, 0), hero(5, 8)], party: [1, 2, 3, 4, 5], prog: { max: 60, cur: 40 }, rend: {}, ...over });
+const hero = (id: number, a: number, over: Partial<Hero> = {}) => make.hero(id, a, { ab: [0, 1], ...over });
+const save = (over: Partial<Save> = {}) => make.save({ heroes: make.team(hero), prog: { max: 60, cur: 40 }, ...over });
 const squad = (s: Save): Squad => s.party.map((id) => { const h = s.heroes.find((x) => x.id === id)!; return { id: h.id, eq: h.eq, ab: h.ab! }; });
 const noise = (seed: number) => ((seed * 7919) % 11) - 5;
 /** Jogo de mentira: a força decide a fase, com sorte de até 5 fases por semente. */

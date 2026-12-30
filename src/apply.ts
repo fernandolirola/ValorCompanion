@@ -1,9 +1,8 @@
-import { advise, itemName, type Kept, type Save } from "./advice";
-import { PET_NAME } from "./gamedata";
-import { missing, wear, type Tested } from "./gear";
-import { skillSteps } from "./goto";
+import { advise, type Kept, type Save } from "./advice";
+import { missing, wear, wearAdvice, type Tested } from "./gear";
+import { equipStep, lookKey, petStep, skillSteps, swapStep } from "./goto";
 import type { Item } from "./item";
-import { nameOf, type Hero } from "./power";
+import { itemsIn, type Hero } from "./power";
 
 /** Os cliques de um conselho, na ordem. Cada seletor só aparece depois do clique anterior. */
 export type Step = { label: string; clicks: string[] };
@@ -12,21 +11,17 @@ export type Plan = { steps: Step[]; end: Save };
 const CYCLES = 5, ROUNDS = 12;
 const pause = () => new Promise<void>((r) => setTimeout(r));
 
-const equip = (hero: Hero, item: Item): Step => ({ label: `${itemName(item)} em ${nameOf(hero)}`, clicks: [
-  `#partyBar [data-act="hero"][data-id="${hero.id}"]`,
-  `#modal [data-act="slot"][data-id="${hero.id}"][data-slot="${item.s}"]`,
-  `#modal [data-act="equipTo"][data-id="${item.id}"][data-h="${hero.id}"]:not([disabled])`,
-] });
-
-/** Com test, só entram os itens que venceram em batalha. Sem ele, os que a conta do Poder escolhe. */
-/** Refaz os conselhos numa cópia depois de cada mudança, porque o save do jogo demora a chegar ao disco. */
+/**
+ * Refaz os conselhos numa cópia depois de cada mudança, porque o save do jogo demora a chegar ao disco.
+ * Com test, só entram os itens que venceram em batalha. Sem ele, os que a conta do Poder escolhe.
+ */
 export async function planAdvice(save: Save, kept: Kept = {}, test?: (s: Save) => Promise<Tested | null>): Promise<Plan> {
   const s = structuredClone(save);
   const steps: Step[] = [];
   // O conselho pode vir do cache de teamOf, com os objetos do save lido. Só os da cópia podem mudar.
   const next = async () => { await pause(); return advise(structuredClone(s), kept); };
   const mine = (h: Hero) => s.heroes.find((x) => x.id === h.id)!, own = (it: Item) => s.items.find((x) => x.id === it.id)!;
-  const dressUp = (h: Hero, it: Item) => { const hero = mine(h), item = own(it); steps.push(equip(hero, item)); wear(s, hero, item); };
+  const dressUp = (h: Hero, it: Item) => { const hero = mine(h), item = own(it); steps.push(equipStep(hero, item)); wear(s, hero, item); };
 
   // Item novo pode abrir outra troca de herói, então repete até um ciclo não mudar nada.
   for (let cycle = 0, had = -1; cycle < CYCLES && had !== steps.length; cycle++) {
@@ -35,11 +30,9 @@ export async function planAdvice(save: Save, kept: Kept = {}, test?: (s: Save) =
       const swap = (await next())?.swaps[0];
       if (!swap) break;
       const hero = mine(swap.in), out = mine(swap.out), { gear } = swap, slot = s.party.indexOf(out.id);
-      const given = Object.values(out.eq).map((id) => s.items.find((x) => x.id === id)).filter((x): x is Item => !!x);
+      const given = itemsIn(new Map(s.items.map((x) => [x.id!, x])), out.eq);
       const asks = s.set?.eqAsk !== false && given.length > 0;
-      const step: Step = { label: `${nameOf(hero)} no lugar de ${nameOf(out)}`, clicks: [`#partyBar [data-act="pcSwap"][data-slot="${slot}"]`, `#modal [data-act="pcSwapDo"][data-id="${hero.id}"][data-slot="${slot}"]`] };
-      if (asks) step.clicks.push(gear ? `#modal [data-act="eqPass"][data-in="${hero.id}"][data-out="${out.id}"]` : `#modal [data-act="eqPassNo"][data-in="${hero.id}"]`);
-      steps.push(step);
+      steps.push(swapStep(hero, out, slot, asks ? gear : null));
       s.party = s.party.map((id, i) => (i === slot ? hero.id : id));
       if (!gear) continue;
       for (const item of given) {
@@ -50,23 +43,18 @@ export async function planAdvice(save: Save, kept: Kept = {}, test?: (s: Save) =
       }
     }
     // Uma peça pode mudar de lugar várias vezes na conta. No jogo, só o resultado final é clicado.
-    const before = new Map(s.heroes.map((h) => [h.id, { ...h.eq }])), put = (h: Hero, it: Item) => wear(s, mine(h), own(it));
-    if (test && !cycle) for (const e of missing(s, await test(structuredClone(s)))) put(e.hero, e.item);
-    for (let round = 0; !test && round < ROUNDS; round++) {
-      const a = await next();
-      if (!a || !(a.outfits.length + a.equips.length)) break;
-      for (const o of a.outfits) for (const item of o.swaps) put(o.hero, item);
-      for (const e of a.equips) put(e.hero, e.item);
-    }
+    const before = new Map(s.heroes.map((h) => [h.id, { ...h.eq }]));
+    if (test && !cycle) for (const e of missing(s, await test(structuredClone(s)))) wear(s, mine(e.hero), own(e.item));
+    for (let round = 0; !test && round < ROUNDS && wearAdvice(s, await next()); round++);
     for (const hero of s.heroes) for (const [slot, id] of Object.entries(hero.eq)) {
-      if (id && before.get(hero.id)![slot] !== id) steps.push(equip(hero, s.items.find((x) => x.id === id)!));
+      if (id && before.get(hero.id)![slot] !== id) steps.push(equipStep(hero, s.items.find((x) => x.id === id)!));
     }
     for (let round = 0; round < ROUNDS; round++) {
       const a = await next();
       if (!a?.pets.length) break;
       for (const { hero: { id: who }, pet, id } of a.pets) {
         const hero = s.heroes.find((h) => h.id === who)!;
-        steps.push({ label: `Pet ${PET_NAME[pet.sp] ?? ""} em ${nameOf(hero)}`.replace("  ", " "), clicks: [`#partyBar [data-act="ptHero"][data-h="${hero.id}"]`, `#modal [data-act="ptEq"][data-id="${id}"][data-h="${hero.id}"]`] });
+        steps.push(petStep(hero, id, pet));
         for (const h of s.heroes) if (h.pt === id) delete h.pt;
         hero.pt = id;
       }
@@ -77,9 +65,6 @@ export async function planAdvice(save: Save, kept: Kept = {}, test?: (s: Save) =
 }
 
 export function confirmed(want: Save, now: Save): boolean {
-  const look = (s: Save) => JSON.stringify(s.party.map((id) => {
-    const h = s.heroes.find((x) => x.id === id);
-    return h ? [h.id, h.pt ?? "", h.ab ?? "", Object.entries(h.eq ?? {}).filter(([, v]) => v).sort(([a], [b]) => (a < b ? -1 : 1))] : null;
-  }));
-  return look(want) === look(now);
+  const team = (s: Save) => JSON.stringify(s.party.map((id) => { const h = s.heroes.find((x) => x.id === id); return h ? lookKey(h) : null; }));
+  return team(want) === team(now);
 }

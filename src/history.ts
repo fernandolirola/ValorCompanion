@@ -1,4 +1,4 @@
-import { farmAdvice, type Save } from "./advice";
+import { farmNow, type Save } from "./advice";
 import { teamOf } from "./team";
 
 /** Último valor de cada dia. ouro e EXP são por minuto na fase atual. */
@@ -15,7 +15,7 @@ export function cleanHistory(v: unknown): Record<string, Day[]> {
 export function record(days: Day[], s: Save, now = new Date()): Day[] | null {
   const team = teamOf(s);
   if (!team) return null;
-  const f = farmAdvice(s, team.power).now, d = today(now), old = days.find((x) => x.d === d);
+  const f = farmNow(s), d = today(now), old = days.find((x) => x.d === d);
   const next: Day = { d, power: Math.round(team.power), gold: f ? Math.round(f.gold) : old?.gold ?? null, xp: f ? Math.round(f.xp) : old?.xp ?? null };
   if (old && old.power === next.power && old.gold === next.gold && old.xp === next.xp) return null;
   return [...days.filter((x) => x.d !== d), next].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-KEEP);

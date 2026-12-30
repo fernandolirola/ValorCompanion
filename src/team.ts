@@ -1,7 +1,7 @@
 import { EXCLUSIVE } from "./gamedata";
 import type { Save } from "./advice";
-import { refineOf, type Item } from "./item";
-import { familyOf, hasUncounted, heroPower, known, type Hero, type Pet } from "./power";
+import { pinned, quality, refineOf, type Item } from "./item";
+import { familyOf, hasUncounted, heroPower, itemsIn, known, petIn, type Hero, type Pet } from "./power";
 import { SLOTS } from "./rules";
 
 export type Outfit = { hero: Hero; family: string; gear: Item[]; swaps: Item[]; gain: number };
@@ -12,11 +12,9 @@ export type Team = {
   outfits: Outfit[]; settled: () => boolean; work: () => void;
 };
 const MIN_OUTFIT = 0.005, PAIRS = 5;
-const pinned = (it?: Item | null) => !!(it as { pn?: number } | null | undefined)?.pn;
 
 function busyIds(s: Save): Set<number> {
-  const x = s as Save & { pvp?: { atk?: number[]; def?: number[] }; gbt?: number[]; presets?: ({ ids?: number[] } | null)[] };
-  const lists = [s.party, x.pvp?.atk, x.pvp?.def, x.gbt, s.twt, ...(Array.isArray(x.presets) ? x.presets.map((p) => p?.ids) : [])];
+  const lists = [s.party, s.pvp?.atk, s.pvp?.def, s.gbt, s.twt, ...(Array.isArray(s.presets) ? s.presets.map((p) => p?.ids) : [])];
   return new Set(lists.flatMap((l) => (Array.isArray(l) ? l.filter((id): id is number => id != null) : [])));
 }
 
@@ -101,6 +99,12 @@ function* findOutfits(t: Base): Generator<void, Outfit[]> {
   return out;
 }
 
+/** Os itens de cada um na Torre: os separados para ela, ou os do mapa. Uma peça só conta para o primeiro que a usa. */
+export function towerGear(s: Save, heroes: Hero[]): Record<string, number>[] {
+  const used = new Set<number>();
+  return heroes.map((h) => Object.fromEntries(Object.entries(s.twEq?.[h.id] ?? h.eq ?? {}).filter(([, id]) => id && !used.has(id) && used.add(id))));
+}
+
 let key = "", last: Team | null = null, of: Save | null = null;
 
 /** A equipe do mapa e os itens livres. Só refaz a conta quando heróis, itens ou pets mudam. */
@@ -115,10 +119,10 @@ export function teamOf(s: Save): Team | null {
   const party = s.party.map((id) => heroes.get(id!)).filter((h): h is Hero => !!h);
   if (!party.length || !party.every(known)) return null;
   const byId = new Map(s.items.map((it) => [it.id!, it]));
-  const gearOf = (h: Hero) => Object.values(h.eq ?? {}).map((id) => byId.get(id)).filter((it): it is Item => !!it);
-  const petOf = (h: Hero) => (h.pt ? s.pets?.[h.pt] ?? null : null);
+  const gearOf = (h: Hero) => itemsIn(byId, h.eq);
+  const petOf = (h: Hero) => petIn(s, h);
   const own = new Map(party.map((h) => [h.id, heroPower(h, gearOf(h), petOf(h))]));
-  const base = { power: [...own.values()].reduce((a, b) => a + b, 0), party, busy, byId, loose: s.items.filter((it) => !(it as { eq?: number }).eq), own, gearOf, petOf };
+  const base = { power: [...own.values()].reduce((a, b) => a + b, 0), party, busy, byId, loose: s.items.filter((it) => !it.eq), own, gearOf, petOf };
   const steps = findOutfits(base);
   let outfits: Outfit[] | null = null;
   const work = () => { if (!outfits) { const r = steps.next(); if (r.done) outfits = r.value; } };
@@ -148,14 +152,11 @@ export const FUSE_TOP = 5, FUSE_SIZE = 4;
 const uses = new WeakMap<Team, Map<number, Use>>();
 
 /** Itens soltos que não melhoram nenhum herói das suas equipes, nem com o mesmo refino do item atual. Quem tem efeito fora do Poder não entra. */
-export function spareItems(t: Team, s: Save, quality: (it: Item) => number | null): Map<number, Use> {
+export function spareItems(t: Team, s: Save): Map<number, Use> {
   const done = uses.get(t);
   if (done) return done;
   const kept = new Set<number>([...Object.values(s.twEq ?? {}).flatMap((e) => Object.values(e ?? {})), ...t.outfits.flatMap((o) => o.gear.map((it) => it.id!))]);
-  const free = t.loose.filter((it) => {
-    const x = it as Item & { lk?: number; vs?: string };
-    return !x.lk && !x.vs && !refineOf(it) && !hasUncounted(it) && !kept.has(it.id!) && !EXCLUSIVE.includes(familyOf(it) ?? "");
-  });
+  const free = t.loose.filter((it) => !it.lk && !it.vs && !refineOf(it) && !hasUncounted(it) && !kept.has(it.id!) && !EXCLUSIVE.includes(familyOf(it) ?? ""));
   const spare = new Set(free);
   for (const hero of t.busy) {
     const now = t.gearOf(hero), pet = t.petOf(hero);

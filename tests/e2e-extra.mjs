@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { openGame } from "../tools/game.mjs";
-import { drops, market, seed, tab } from "../tools/fixtures.mjs";
+import { drops, quietSeed, tab } from "../tools/fixtures.mjs";
 
 mkdirSync("dist-preview", { recursive: true });
 const { ctx, page, errors } = await openGame({ extension: true, viewport: { width: 1400, height: 1000 } });
 page.setDefaultTimeout(9000);
 const clean = (modal = false) => page.evaluate((m) => { document.querySelector("#nhOv")?.remove(); document.querySelector("#modal").style.visibility = m ? "" : "hidden"; }, modal);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
+await quietSeed(page);
 await page.evaluate(() => {
   const V = window.__vi, S = V.S;
   let n = 11; const rnd = Math.random; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
@@ -107,7 +107,7 @@ await run(`(async () => { const { history } = await chrome.storage.local.get("hi
   for (let i = 24; i > 0; i--) if (i % 7) { const d = new Date(Date.now() - i * 864e5); days.push({ d: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), power: Math.round(now.power * (0.4 + 0.6 * ((24 - i) / 24) ** 1.6)), gold: 180 + (24 - i) * 9 + (i % 3) * 20, xp: i > 12 ? null : 60 + (12 - i) * 2 }); }
   history[k] = [...days, now]; await chrome.storage.local.set({ history }); })()`);
 await page.reload(); await page.waitForFunction(() => window.__vi?.S && window.__vi.UI); await page.waitForTimeout(1500);
-await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page); await clean(); await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Evolução" }).click();
+await quietSeed(page); await clean(); await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Evolução" }).click();
 await panel.locator(".trend svg").nth(2).waitFor(); await clean(); await page.screenshot({ path: "dist-preview/evolucao.png" });
 const box = await panel.locator(".trend svg").first().boundingBox(), rest = await panel.locator("output").first().innerText();
 await page.mouse.move(box.x + 8, box.y + 30);

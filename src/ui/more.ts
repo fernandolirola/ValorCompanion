@@ -1,6 +1,6 @@
 import type { Prices } from "../prices";
 import { LISTINGS, listingOf } from "../scan";
-import { h } from "./dom";
+import { h, sleep } from "./dom";
 
 const MORE = '#panel .mk-more [data-act="mkMore"]', PAGES = 8, GAP = 1200, PATIENCE = 15000;
 
@@ -10,7 +10,6 @@ export function makeMore(prices: Prices, listings: () => NonNullable<ReturnType<
   const lacking = () => listings().some((l) => !l.auction && !l.mine && !prices.estimate(l));
   const button = () => document.querySelector<HTMLButtonElement>(MORE);
   const cards = () => document.querySelectorAll(LISTINGS).length;
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   async function run() {
     const mine = running = Date.now();

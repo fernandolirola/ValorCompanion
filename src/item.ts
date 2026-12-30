@@ -17,6 +17,8 @@ export type Item = {
   idl?: Effect[];
   x?: Extra | null;
   uq?: string;
+  /** Só no item do save: herói que usa, fixado, falhas no refino, trancado, visual e número do objeto. */
+  eq?: number; pn?: number; rpf?: Record<string, number>; lk?: number; vs?: string; c?: { o?: string };
 };
 
 export type Line = {
@@ -35,8 +37,9 @@ export type Line = {
 
 const pctFmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 export const pct = (v: number) => `${pctFmt.format(v * 100)}%`;
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 export const refineOf = (it: Item) => (Number.isInteger(it.rf) && it.rf! > 0 ? Math.min(REFINE.length - 1, it.rf!) : 0);
+export const pinned = (it?: Item | null) => !!it?.pn;
 const bonus = (it: Item) => REFINE[refineOf(it)];
 
 function statLine(it: Item, k: string, v: number, bon: number, boost: number): Line {

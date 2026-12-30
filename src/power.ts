@@ -2,11 +2,11 @@ import {
   AGENTS, HERO_MULT, HERO_XP, PET_BASE, PET_LINE, PET_MOD, PET_ROLE_K, PET_ROLE_SPECIES, PET_SCALE, PET_SHINY_K, PET_TEAM, POWER_WEIGHTS, ROLE_BASE, SETS, SET_FLAT, SET_SCALE, TIER_HOURS,
   DIFFS, DUNGEON_STAGE,
 } from "./gamedata";
-import { refineOf, type Item } from "./item";
+import { clamp01, refineOf, type Item } from "./item";
 import { EXTRA_AT, REFINE, ROLE_STATS, STATS, type Role } from "./rules";
 
 export type Pet = { sp: string; r: number; ln: string[]; br?: number };
-export type Hero = { id: number; a: number; r: number; b: number[]; lv: number; eq: Record<string, number>; pt?: string; ab?: number[]; xp?: number; br?: number; ex?: unknown };
+export type Hero = { id: number; a: number; r: number; b: number[]; lv: number; eq: Record<string, number>; pt?: string; ab?: number[]; xp?: number; br?: number; ex?: unknown; c?: { o?: string } };
 type Bag = Record<string, number>;
 
 const GROWTH = 1.025, LIN = 0.01;
@@ -90,6 +90,9 @@ export const known = (h: Hero) => !!AGENTS[h.a] && !!HERO_MULT[h.r] && Array.isA
 export const roleOf = (h: Hero): Role => AGENTS[h.a][1];
 export const nameOf = (h: Hero) => AGENTS[h.a][0];
 
+export const itemsIn = (byId: Map<number, Item>, eq: Record<string, number> = {}) => Object.values(eq).map((id) => byId.get(id)).filter((it): it is Item => !!it);
+export const petIn = (s: { pets?: Record<string, Pet> }, h: Hero) => (h.pt ? s.pets?.[h.pt] ?? null : null);
+
 /** O Poder que o jogo mostra na ficha do herói. */
 export function heroPower(h: Hero, gear: Item[], pet?: Pet | null): number {
   const raw: Bag = { hp: 0 }, m: Bag = {};
@@ -109,7 +112,7 @@ export function heroPower(h: Hero, gear: Item[], pet?: Pet | null): number {
 
 type Curve = [number, number][];
 const at = (c: Curve, x: number) => {
-  for (let i = 0; i < c.length - 1; i++) if (x <= c[i + 1][0]) return c[i][1] + (c[i + 1][1] - c[i][1]) * Math.max(0, Math.min(1, (x - c[i][0]) / (c[i + 1][0] - c[i][0])));
+  for (let i = 0; i < c.length - 1; i++) if (x <= c[i + 1][0]) return c[i][1] + (c[i + 1][1] - c[i][1]) * clamp01((x - c[i][0]) / (c[i + 1][0] - c[i][0]));
   return c[c.length - 1][1];
 };
 const BASE: Curve = [[0, 30], [30, 34], [100, 42], [199, 50], [399, 56], [599, 62], [799, 68], [999, 74]];
@@ -139,7 +142,7 @@ function levelTable(): number[] {
     let lo = 0, hi = time[ENDLESS] * 1.0001;
     for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; levelAt(mid) < lv ? lo = mid : hi = mid; }
     while (i < ENDLESS - 1 && time[i + 1] <= hi) i++;
-    table[lv] = got[i] + Math.max(0, Math.min(1, (hi - time[i]) / (time[i + 1] - time[i]))) * (got[i + 1] - got[i]);
+    table[lv] = got[i] + clamp01((hi - time[i]) / (time[i + 1] - time[i])) * (got[i + 1] - got[i]);
   }
   return levels = table;
 }
@@ -150,11 +153,16 @@ export function levelXp(lv: number, r: number): number {
   return Math.ceil((lv + 1 <= top ? Math.max(10, t[lv + 1] - t[lv]) : (t[top] - t[top - 1]) * XP.growth ** (lv + 1 - top)) * HERO_XP[r]);
 }
 
+const paces = new Map<number, number>();
 function refPower(s: number): number {
+  const done = paces.get(s);
+  if (done != null) return done;
   const lv = levelAt(stageTime(s));
   const v = at(BASE, s) + at(GEAR, s), mult = at(RARITY, s), raw: Bag = { atk: v, def: v, as: v, ms: v, crit: v, sup: v, hp: 0 };
   const sum = (["tank", "dps", "dps", "healer", "buffer"] as Role[]).reduce((a, r) => a + power(r, mult, raw, lv, {}), 0);
-  return sum * (0.5 + 0.5 * Math.min(1, s / 30)) * 2.4 * 0.65 * (0.5 + 0.5 * at(ABILITY, mult));
+  const p = sum * (0.5 + 0.5 * Math.min(1, s / 30)) * 2.4 * 0.65 * (0.5 + 0.5 * at(ABILITY, mult));
+  paces.set(s, p);
+  return p;
 }
 
 const refAny = (s: number) => (s >= ENDLESS ? refPower(ENDLESS - 1) * 3 * ENDLESS_G ** (s - ENDLESS) : refPower(s));
@@ -169,7 +177,8 @@ export function stagePower(s: number): number {
   return base * at(GENERAL, c) * wall;
 }
 
-const TOWER = { start: 120, step: 10, hp: 1.25, guard: 1.4 }, LAST_STAGE = 1999;
+const TOWER = { start: 120, step: 10, hp: 1.25, guard: 1.4 };
+export const LAST_STAGE = 1999;
 
 /** O poder recomendado do andar da Torre. */
 export function towerPower(floor: number): number {

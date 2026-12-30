@@ -1,28 +1,38 @@
 import { itemName, type Save } from "./advice";
 import type { Plan, Step } from "./apply";
 import { PET_NAME } from "./gamedata";
+import { wear } from "./gear";
 import type { Item } from "./item";
-import { nameOf, type Hero } from "./power";
+import { nameOf, type Hero, type Pet } from "./power";
 import type { Squad } from "./sim/search";
 
-type Worn = Item & { eq?: number; pn?: number };
 type Look = { id: number; eq: Record<string, number>; pt?: string; ab?: number[] };
 /** Como a equipe estava antes de uma mudança: só ids, para caber no armazenamento. */
 export type Before = { at: number; party: (number | null)[]; heroes: Look[]; pins: number[] };
 
 const worn = (eq: Record<string, number> = {}) => Object.entries(eq).filter(([, id]) => id);
 const look = (h: Hero): Look => ({ id: h.id, eq: Object.fromEntries(worn(h.eq)), ...(h.pt && { pt: h.pt }), ...(h.ab && { ab: [...h.ab] }) });
-const same = (a: Look, b: Look) => {
-  const flat = (l: Look) => JSON.stringify([worn(l.eq).sort(([x], [y]) => (x < y ? -1 : 1)), l.pt ?? "", l.ab ?? ""]);
-  return flat(a) === flat(b);
-};
+const flat = (l: Look) => JSON.stringify([l.id, worn(l.eq).sort(([x], [y]) => (x < y ? -1 : 1)), l.pt ?? "", l.ab ?? ""]);
+const same = (a: Look, b: Look) => flat(a) === flat(b);
+/** Itens, pet e habilidades de um herói em um texto, para comparar. */
+export const lookKey = (h: Hero) => flat(look(h));
+
+const bar = (h: Hero, act: string, key: string) => `#partyBar [data-act="${act}"][${key}="${h.id}"]`;
+const slotOf = (h: Hero, k: string) => [bar(h, "hero", "data-id"), `#modal [data-act="slot"][data-id="${h.id}"][data-slot="${k}"]`];
+export const equipStep = (h: Hero, it: Item): Step => ({ label: `${itemName(it)} em ${nameOf(h)}`, clicks: [...slotOf(h, it.s), `#modal [data-act="equipTo"][data-id="${it.id}"][data-h="${h.id}"]:not([disabled])`] });
+export const petStep = (h: Hero, id: string, pet: Pet): Step => ({ label: `Pet ${PET_NAME[pet.sp] ?? ""} em ${nameOf(h)}`.replace("  ", " "), clicks: [bar(h, "ptHero", "data-h"), `#modal [data-act="ptEq"][data-id="${id}"][data-h="${h.id}"]`] });
+/** pass diz se os itens do titular vão junto. null quando o jogo não pergunta. */
+export const swapStep = (h: Hero, out: Hero, slot: number, pass: boolean | null): Step => ({ label: `${nameOf(h)} no lugar de ${nameOf(out)}`, clicks: [
+  `#partyBar [data-act="pcSwap"][data-slot="${slot}"]`, `#modal [data-act="pcSwapDo"][data-id="${h.id}"][data-slot="${slot}"]`,
+  ...(pass == null ? [] : [pass ? `#modal [data-act="eqPass"][data-in="${h.id}"][data-out="${out.id}"]` : `#modal [data-act="eqPassNo"][data-in="${h.id}"]`]),
+] });
 
 /** Guarda a equipe e todo herói que o plano muda. */
 export function snapshot(from: Save, to: Save, now = Date.now()): Before {
   const after = new Map(to.heroes.map((h) => [h.id, look(h)]));
   const heroes = from.heroes.map(look).filter((l) => from.party.includes(l.id) || to.party.includes(l.id) || (after.has(l.id) && !same(l, after.get(l.id)!)));
   const ids = new Set(heroes.flatMap((l) => Object.values(l.eq)));
-  return { at: now, party: [...from.party], heroes, pins: from.items.filter((it) => (it as Worn).pn && ids.has(it.id!)).map((it) => it.id!) };
+  return { at: now, party: [...from.party], heroes, pins: from.items.filter((it) => it.pn && ids.has(it.id!)).map((it) => it.id!) };
 }
 
 /** A equipe que a simulação escolheu, no mesmo formato da equipe guardada. */
@@ -36,7 +46,7 @@ export function goalOf(s: Save, base: Squad, squad: Squad, now = Date.now()): Be
     heroes.push({ ...look(h), eq: lent ? { ...mine, ...u.eq } : mine, ab: [...u.ab] }, { ...look(out), eq: lent ? Object.fromEntries(Object.entries(mine).filter(([k]) => old.eq[k])) : look(out).eq });
   });
   const next = new Map(base.map((u, i) => [u.id, squad[i].id])), ids = new Set(heroes.flatMap((l) => Object.values(l.eq)));
-  return { at: now, party: s.party.map((id) => (id == null ? null : next.get(id) ?? id)), heroes, pins: s.items.filter((it) => (it as Worn).pn && ids.has(it.id!)).map((it) => it.id!) };
+  return { at: now, party: s.party.map((id) => (id == null ? null : next.get(id) ?? id)), heroes, pins: s.items.filter((it) => it.pn && ids.has(it.id!)).map((it) => it.id!) };
 }
 
 export function cleanBefore(v: unknown): Record<string, Before> {
@@ -58,9 +68,7 @@ export function skillSteps(h: Hero, ab: number[]): Step[] {
 /** Os cliques que levam o save de agora até a equipe guardada. Pula o que foi vendido ou combinado nesse meio tempo. */
 export function planTo(save: Save, before: Before): Plan & { lost: number } {
   const s = structuredClone(save), goal = structuredClone(before), steps: Step[] = [];
-  const hero = (id: number | null) => s.heroes.find((h) => h.id === id), item = (id?: number) => s.items.find((x) => x.id === id) as Worn | undefined;
-  const bar = (h: Hero, act: string, key: string) => `#partyBar [data-act="${act}"][${key}="${h.id}"]`;
-  const slot = (h: Hero, k: string) => [bar(h, "hero", "data-id"), `#modal [data-act="slot"][data-id="${h.id}"][data-slot="${k}"]`];
+  const hero = (id: number | null) => s.heroes.find((h) => h.id === id), item = (id?: number) => s.items.find((x) => x.id === id);
   let lost = 0;
   const wants = goal.heroes.filter((l) => hero(l.id));
   lost += goal.heroes.length - wants.length;
@@ -76,25 +84,23 @@ export function planTo(save: Save, before: Before): Plan & { lost: number } {
     for (const [k, id] of worn(l.eq)) {
       const it = item(id)!, old = item(h.eq[k]);
       if (h.eq[k] === id) continue;
-      steps.push({ label: `${itemName(it)} em ${name}`, clicks: [...slot(h, k), `#modal [data-act="equipTo"][data-id="${id}"][data-h="${h.id}"]:not([disabled])`] });
-      const from = hero(it.eq ?? null);
-      if (from) delete from.eq[k];
-      if (old) { old.eq = 0; old.pn = 0; }
-      it.eq = h.id; h.eq[k] = id; it.pn = 0;
-      if (goal.pins.includes(id)) { steps.push({ label: `Fixar ${itemName(it)} em ${name}`, clicks: [...slot(h, k), `#modal [data-act="pinItem"][data-id="${id}"][data-h="${h.id}"]`] }); it.pn = 1; }
+      steps.push(equipStep(h, it));
+      wear(s, h, it);
+      if (old) old.pn = 0;
+      it.pn = 0;
+      if (goal.pins.includes(id)) { steps.push({ label: `Fixar ${itemName(it)} em ${name}`, clicks: [...slotOf(h, k), `#modal [data-act="pinItem"][data-id="${id}"][data-h="${h.id}"]`] }); it.pn = 1; }
     }
     // Item que outro herói vai receber sai daqui sozinho.
     for (const [k, id] of worn(h.eq)) if (!l.eq[k] && !claimed.has(id)) {
-      steps.push({ label: `Tirar ${itemName(item(id)!)} de ${name}`, clicks: [...slot(h, k), `#modal [data-act="unequip"][data-h="${h.id}"][data-slot="${k}"]`] });
+      steps.push({ label: `Tirar ${itemName(item(id)!)} de ${name}`, clicks: [...slotOf(h, k), `#modal [data-act="unequip"][data-h="${h.id}"][data-slot="${k}"]`] });
       item(id)!.eq = 0; delete h.eq[k];
     }
     if ((l.pt ?? "") !== (h.pt ?? "")) {
-      const open = bar(h, "ptHero", "data-h");
       if (l.pt) {
-        steps.push({ label: `Pet ${PET_NAME[s.pets![l.pt].sp] ?? ""} em ${name}`.replace("  ", " "), clicks: [open, `#modal [data-act="ptEq"][data-id="${l.pt}"][data-h="${h.id}"]`] });
+        steps.push(petStep(h, l.pt, s.pets![l.pt]));
         for (const x of s.heroes) if (x.pt === l.pt) delete x.pt;
         h.pt = l.pt;
-      } else if (!wants.some((x) => x.pt === h.pt)) { steps.push({ label: `Tirar o pet de ${name}`, clicks: [open, `#modal [data-act="ptHeroOff"][data-h="${h.id}"]`] }); delete h.pt; }
+      } else if (!wants.some((x) => x.pt === h.pt)) { steps.push({ label: `Tirar o pet de ${name}`, clicks: [bar(h, "ptHero", "data-h"), `#modal [data-act="ptHeroOff"][data-h="${h.id}"]`] }); delete h.pt; }
     }
     if (l.ab?.length === 2) steps.push(...skillSteps(h, l.ab));
   }
@@ -112,9 +118,7 @@ export function planTo(save: Save, before: Before): Plan & { lost: number } {
 
   function put(id: number, k: number) {
     const h = hero(id)!, out = hero(s.party[k])!, all = passes(id, out);
-    const step: Step = { label: `${nameOf(h)} no lugar de ${nameOf(out)}`, clicks: [`#partyBar [data-act="pcSwap"][data-slot="${k}"]`, `#modal [data-act="pcSwapDo"][data-id="${id}"][data-slot="${k}"]`] };
-    if (asks(out)) step.clicks.push(all ? `#modal [data-act="eqPass"][data-in="${id}"][data-out="${out.id}"]` : `#modal [data-act="eqPassNo"][data-in="${id}"]`);
-    steps.push(step);
+    steps.push(swapStep(h, out, k, asks(out) ? all : null));
     s.party[k] = id;
     if (all) pass(h, out);
   }

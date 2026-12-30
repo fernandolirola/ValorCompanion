@@ -8,15 +8,15 @@ import { makeApply } from "./apply";
 import type { Before } from "../goto";
 import type { Day } from "../history";
 import type { Aim } from "../goals";
-import { h, icon } from "./dom";
+import { closeButton, h, icon } from "./dom";
 import { makeGoals } from "./goals";
 import { makeSimBox } from "./sim";
 import { fought, type Tested } from "../gear";
 import { historyBody } from "./history";
-import type { Options } from "./marks";
+import type { PerAccount } from "../save";
+import type { State } from "./marks";
 
-export type State = { opt: Options; rules: Rule[]; targets: Target[] };
-type Deps = { state: State; items: () => Iterable<Item>; game: () => Save | null; days: () => Day[]; pricesReady: () => boolean; onScreen: (target: string) => number; changed: () => void; aims: () => Aim[]; saveAims: (a: Aim[]) => void; before: () => Before | null; keep: (b: Before | null) => void; kept: () => Kept; saveKept: (k: Kept) => void; tested: () => Tested | null; saveTested: (t: Tested) => void; see: See; stopSee: () => void };
+type Deps = { state: State; items: () => Iterable<Item>; game: () => Save | null; days: () => Day[]; pricesReady: () => boolean; onScreen: (target: string) => number; changed: () => void; aims: PerAccount<Aim[]>; before: PerAccount<Before>; kept: PerAccount<Kept>; tested: PerAccount<Tested>; see: See; stopSee: () => void };
 type Tab = "rules" | "targets" | "advice" | "history";
 const isTarget = (r: Rule): r is Target => "maxGold" in r;
 
@@ -45,12 +45,12 @@ function priceText(t: Target): string {
   return (p.length ? `Até ${p.join(" ou ")}. ` : t.cur ? `Só ${t.cur === "dia" ? "diamante" : "ouro"}. ` : "") + (t.under ? `${t.under}% abaixo do estimado. ` : "");
 }
 
-export function makePanel({ state, items, game, days, pricesReady, onScreen, changed, aims, saveAims, before, keep, kept, saveKept, tested, saveTested, see, stopSee }: Deps) {
+export function makePanel({ state, items, game, days, pricesReady, onScreen, changed, aims, before, kept, tested, see, stopSee }: Deps) {
   let tab: Tab = "rules", editing = "", removed: { rule: Rule; at: number } | null = null;
   let live: (() => void)[] = [], advised: Save | null = null, drawnDays: Day[] | null = null;
   const list = () => (tab === "targets" ? state.targets : state.rules) as Rule[];
   const body = h("div", { id: "vc-body", role: "tabpanel" });
-  const show = (t: Tab) => { tab = t; editing = ""; removed = null; changed(); draw(); panel.scrollTop = 0; };
+  const show = (t: Tab) => { const open = editing; tab = t; editing = ""; removed = null; if (open) changed(); draw(); panel.scrollTop = 0; };
   const tabs = ([["rules", "Filtros"], ["targets", "Sniper"], ["advice", "Conselhos"], ["history", "Evolução"]] as [Tab, string][]).map(([t, label]) =>
     ({ t, el: h("button", { type: "button", role: "tab", "aria-controls": "vc-body", onclick: () => show(t) }, label) }));
   const step = (e: KeyboardEvent) => {
@@ -62,7 +62,7 @@ export function makePanel({ state, items, game, days, pricesReady, onScreen, cha
   };
   const button = h("button", { className: "open", type: "button", title: "ValorCompanion (Alt+Q)", "aria-label": "ValorCompanion", "aria-expanded": "false", onclick: () => toggle() }, icon("star"));
   const head = h("header", {}, h("div", { className: "tabs", role: "tablist", "aria-label": "ValorCompanion", onkeydown: step }, ...tabs.map((x) => x.el)),
-    h("button", { className: "btn x sq", type: "button", "aria-label": "Fechar", onclick: () => toggle(false) }, icon("close")));
+    closeButton("Fechar", () => toggle(false)));
   const panel = h("section", { className: "panel", hidden: true, "aria-label": "ValorCompanion" }, head, body, h("p", { className: "made" }, "made by zezaovlr"));
 
   const sum = (r: Rule) => {
@@ -170,23 +170,24 @@ export function makePanel({ state, items, game, days, pricesReady, onScreen, cha
     ];
   }
 
+  const pairs = () => kept.get() ?? {};
   const testGear = async (s: Save, part: (p: number) => void) => {
-    const a = advise(s, kept());
-    if (!a || !fought(a, s, tested()).waiting) return tested();
+    const a = advise(s, pairs());
+    if (!a || !fought(a, s, tested.get()).waiting) return tested.get();
     // Sem o simulador, o resto dos conselhos ainda pode ser aplicado.
     return sim.gear(s, part).catch((e) => { console.error("ValorCompanion", e); return null; });
   };
-  const apply = makeApply({ game, before, keep, kept, test: testGear, halt: () => sim.stop(), redraw: () => { if (tab === "advice" && !panel.hidden) draw(); } });
-  const sim = makeSimBox({ game, home: () => panel.getRootNode() as ShadowRoot, change: (goal, done) => void apply.change(goal, done), tested: saveKept, geared: (t) => { saveTested(t); if (tab === "advice" && !panel.hidden && !apply.busy()) draw(); } });
+  const apply = makeApply({ game, before: before.get, keep: before.set, kept: pairs, test: testGear, halt: () => sim.stop(), redraw: () => { if (tab === "advice" && !panel.hidden) draw(); } });
+  const sim = makeSimBox({ game, home: () => panel.getRootNode() as ShadowRoot, change: (goal, done) => void apply.change(goal, done), tested: (k) => kept.set({ ...pairs(), ...k }), geared: (t) => { tested.set(t); if (tab === "advice" && !panel.hidden && !apply.busy()) draw(); } });
   function advice() {
     if (apply.busy()) return [apply.box];
     advised = game();
-    const a = advised && advise(advised, kept()), f = a && fought(a, advised!, tested());
+    const a = advised && advise(advised, pairs()), f = a && fought(a, advised!, tested.get());
     apply.show(canApply(f && f.advice) || !!f?.waiting);
     return [apply.box, sim.box, ...adviceBody(f, (goals) => { toggle(false); see(goals); }, () => sim.start("items"))];
   }
 
-  const goals = makeGoals({ game, days, aims, save: saveAims });
+  const goals = makeGoals({ game, days, aims: () => aims.get() ?? [], save: aims.set });
   let aimed: Save | null = null;
   function evolution() {
     drawnDays = days(); aimed = game();
