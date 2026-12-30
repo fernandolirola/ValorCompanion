@@ -8,14 +8,15 @@ const { ctx, page, errors } = await openGame({ extension: true, viewport: { widt
 page.setDefaultTimeout(20000);
 page.on("console", (m) => { if (m.type() === "error" && m.text().includes("ValorCompanion")) console.log("erro da extensão:", m.text().slice(0, 600)); });
 await page.addStyleTag({ content: "#nhOv { display: none !important; }" }); await seed(page);
-await page.evaluate(() => {
+await page.evaluate((seedNo) => {
   const V = window.__vi, S = V.S;
-  let n = 23; const rnd = Math.random; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  let n = seedNo; const rnd = Math.random; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
   for (const h of S.heroes) { h.lv = 90; for (const s of V.SLOTS) if (!h.eq[s]) { const it = V.genItem(s, 4); S.items.push(it); it.eq = h.id; h.eq[s] = it.id; } }
+  for (let i = 0; i < 60; i++) S.items.push(V.genItem(V.SLOTS[i % 6], 3 + (i % 4)));
   for (let i = 0; i < 9; i++) { const h = V.genHero(i % V.AGENTS.length, 3 + (i % 3)); h.lv = 85; S.heroes.push(h); }
   Math.random = rnd; S.prog.auto = false; S.prog.max = 150; S.prog.cur = 60;
   V.rebuildMaps(); V.UI.dirty.add("party"); V.UI.pbar = true; V.saveLocal();
-});
+}, Number(process.argv[3] ?? 23));
 await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
 const ext = page.locator("#valorcompanion"), sim = ext.locator(".sim");
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Conselhos" }).click();
@@ -60,5 +61,22 @@ if (!part || part === "apply") {
   console.log("ok aplicar habilidades e desfazer");
 }
 if (!part || part === "team") assert.match(await run("Equipe"), /Força em batalha|Não achei/);
+if (!part || part === "items") {
+  const text = await run("Itens");
+  const list = await ext.locator("section", { hasText: "Equipar" }).last().innerText().catch(() => "");
+  console.log(list.replaceAll("\n", " | ").slice(0, 400));
+  if (/Nenhuma troca/.test(text)) console.log("ok itens: nada venceu");
+  else {
+    // Mede no motor do jogo, com sementes que o teste não usou, antes e depois de aplicar.
+    const reach = () => page.evaluate(() => { const V = window.__vi, team = V.formationOrder(V.partyHeroes()); const l = [];
+      for (let k = 1; k <= 12; k++) { let lo = 0, hi = 60; while (hi - lo > 1) { const m = (lo + hi) >> 1, t = team.map((h) => V.tpSnap(h, Math.exp((m - 30) * 0.05))); if (V.campSim(t, k * 7919 + 13, 330).win) hi = m; else lo = m; } l.push(-(hi - 30) * 0.05); }
+      return l.reduce((a, b) => a + b, 0) / l.length; });
+    const was = await reach();
+    await ext.getByRole("button", { name: "Aplicar conselhos" }).click(); const status = ext.locator(".apply p");
+    await status.getByText("Conferindo").waitFor({ timeout: 110000 }); await page.evaluate(() => window.__vi.saveLocal()); await status.getByText(/aplicados/).waitFor({ timeout: 50000 });
+    const now = await reach(); console.log(`ok itens: força no motor do jogo ${((Math.exp(now - was) - 1) * 100).toFixed(1)}% maior depois de aplicar`);
+    assert.ok(now > was);
+  }
+}
 assert.deepEqual(errors, []);
 await ctx.close();

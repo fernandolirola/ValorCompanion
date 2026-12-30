@@ -11,11 +11,12 @@ import type { Aim } from "../goals";
 import { h, icon } from "./dom";
 import { makeGoals } from "./goals";
 import { makeSimBox } from "./sim";
+import { fought, type Tested } from "../gear";
 import { historyBody } from "./history";
 import type { Options } from "./marks";
 
 export type State = { opt: Options; rules: Rule[]; targets: Target[] };
-type Deps = { state: State; items: () => Iterable<Item>; game: () => Save | null; days: () => Day[]; pricesReady: () => boolean; onScreen: (target: string) => number; changed: () => void; aims: () => Aim[]; saveAims: (a: Aim[]) => void; before: () => Before | null; keep: (b: Before | null) => void; kept: () => Kept; saveKept: (k: Kept) => void; see: See; stopSee: () => void };
+type Deps = { state: State; items: () => Iterable<Item>; game: () => Save | null; days: () => Day[]; pricesReady: () => boolean; onScreen: (target: string) => number; changed: () => void; aims: () => Aim[]; saveAims: (a: Aim[]) => void; before: () => Before | null; keep: (b: Before | null) => void; kept: () => Kept; saveKept: (k: Kept) => void; tested: () => Tested | null; saveTested: (t: Tested) => void; see: See; stopSee: () => void };
 type Tab = "rules" | "targets" | "advice" | "history";
 const isTarget = (r: Rule): r is Target => "maxGold" in r;
 
@@ -41,10 +42,10 @@ function summary(r: Rule): string {
 
 function priceText(t: Target): string {
   const max = caps(t), p = [max.gold ? `${showPrice(max.gold)} de ouro` : "", max.dia ? `${showPrice(max.dia)} diamantes` : ""].filter(Boolean);
-  return (p.length ? `Até ${p.join(" ou ")}. ` : t.cur ? `Só ${t.cur === "dia" ? "diamante" : "ouro"}. ` : "") + (t.under ? `${t.under}% abaixo do normal. ` : "");
+  return (p.length ? `Até ${p.join(" ou ")}. ` : t.cur ? `Só ${t.cur === "dia" ? "diamante" : "ouro"}. ` : "") + (t.under ? `${t.under}% abaixo do estimado. ` : "");
 }
 
-export function makePanel({ state, items, game, days, pricesReady, onScreen, changed, aims, saveAims, before, keep, kept, saveKept, see, stopSee }: Deps) {
+export function makePanel({ state, items, game, days, pricesReady, onScreen, changed, aims, saveAims, before, keep, kept, saveKept, tested, saveTested, see, stopSee }: Deps) {
   let tab: Tab = "rules", editing = "", removed: { rule: Rule; at: number } | null = null;
   let live: (() => void)[] = [], advised: Save | null = null, drawnDays: Day[] | null = null;
   const list = () => (tab === "targets" ? state.targets : state.rules) as Rule[];
@@ -111,7 +112,7 @@ export function makePanel({ state, items, game, days, pricesReady, onScreen, cha
       target && h("div", { className: target.cur ? "" : "two" },
         target.cur !== "dia" && money("Ouro até", target.maxGold, (v) => { target.maxGold = v; }),
         target.cur !== "gold" && money("Diamante até", target.maxDia, (v) => { target.maxDia = v; })),
-      target && range("Abaixo do preço normal", target.under, (v) => { target.under = v; }, 60, "% ou mais"),
+      target && range("Abaixo do preço estimado", target.under, (v) => { target.under = v; }, 60, "% ou mais"),
       h("div", { className: hero ? "" : "two" },
         select("Raridade mínima", RARITIES.slice(0, 7).map((x, i) => option(i, i ? x.name : "Qualquer", i === r.minR)), (v) => { r.minR = +v; }),
         !hero && select("Tipo", [option("", "Qualquer", !r.slot), ...SLOTS.map((s) => option(s, SLOT_NAME[s], s === r.slot))], (v) => { r.slot = v as Slot | ""; })),
@@ -169,14 +170,20 @@ export function makePanel({ state, items, game, days, pricesReady, onScreen, cha
     ];
   }
 
-  const apply = makeApply({ game, before, keep, kept, redraw: () => { if (tab === "advice" && !panel.hidden) draw(); } });
-  const sim = makeSimBox({ game, home: () => panel.getRootNode() as ShadowRoot, change: (goal, done) => void apply.change(goal, done), tested: saveKept });
+  const testGear = async (s: Save, part: (p: number) => void) => {
+    const a = advise(s, kept());
+    if (!a || !fought(a, s, tested()).waiting) return tested();
+    // Sem o simulador, o resto dos conselhos ainda pode ser aplicado.
+    return sim.gear(s, part).catch((e) => { console.error("ValorCompanion", e); return null; });
+  };
+  const apply = makeApply({ game, before, keep, kept, test: testGear, halt: () => sim.stop(), redraw: () => { if (tab === "advice" && !panel.hidden) draw(); } });
+  const sim = makeSimBox({ game, home: () => panel.getRootNode() as ShadowRoot, change: (goal, done) => void apply.change(goal, done), tested: saveKept, geared: (t) => { saveTested(t); if (tab === "advice" && !panel.hidden && !apply.busy()) draw(); } });
   function advice() {
     if (apply.busy()) return [apply.box];
     advised = game();
-    const a = advised && advise(advised, kept());
-    apply.show(canApply(a));
-    return [apply.box, sim.box, ...adviceBody(a, (goals) => { toggle(false); see(goals); })];
+    const a = advised && advise(advised, kept()), f = a && fought(a, advised!, tested());
+    apply.show(canApply(f && f.advice) || !!f?.waiting);
+    return [apply.box, sim.box, ...adviceBody(f, (goals) => { toggle(false); see(goals); }, () => sim.start("items"))];
   }
 
   const goals = makeGoals({ game, days, aims, save: saveAims });

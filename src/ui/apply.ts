@@ -1,6 +1,7 @@
 import type { Kept, Save } from "../advice";
 import { alive } from "../alive";
 import { confirmed, planAdvice, type Plan, type Step } from "../apply";
+import type { Tested } from "../gear";
 import { planTo, snapshot, type Before } from "../goto";
 import { h } from "./dom";
 
@@ -15,14 +16,15 @@ const wait = async <T>(get: () => T | null | false | undefined, ms: number, stop
   }
 };
 
-type Deps = { game: () => Save | null; redraw: () => void; before: () => Before | null; keep: (b: Before | null) => void; kept: () => Kept };
+type Deps = { game: () => Save | null; redraw: () => void; before: () => Before | null; keep: (b: Before | null) => void; kept: () => Kept; test: (s: Save, part: (p: number) => void) => Promise<Tested | null>; halt: () => void };
 type Job = { plan: (s: Save) => Promise<Plan & { lost?: number }>; none: string; done: (n: number) => string; undo?: boolean };
 const ADVICE: Omit<Job, "plan"> = { none: "Nada para aplicar.", done: (n) => `${n} de ${n} aplicados.` };
 
 /** Os botões que mudam a equipe clicando nos botões do próprio jogo. */
-export function makeApply({ game, redraw, before, keep, kept }: Deps) {
+export function makeApply({ game, redraw, before, keep, kept, test, halt }: Deps) {
   let phase: "idle" | "run" | "check" = "idle", stopped = false, any = false, seen: Save | null = null, undoable = false;
-  const text = h("p", { role: "status" }), button = h("button", { className: "btn go", type: "button", onclick: () => { phase === "run" ? stopped = true : void run({ ...ADVICE, plan: (s) => planAdvice(s, kept()) }); } });
+  const text = h("p", { role: "status" }), button = h("button", { className: "btn go", type: "button", onclick: () => { if (phase === "run") { stopped = true; halt(); return; }
+    void run({ ...ADVICE, plan: (s) => planAdvice(s, kept(), (x) => test(x, (p) => say(`Testando itens em batalha: ${Math.round(p * 100)}%`))) }); } });
   const back = h("button", { className: "btn", type: "button", title: "Volta a equipe para como estava antes da última mudança feita por aqui.", onclick: () => {
     const was = before();
     if (was) void run({ plan: async (s) => planTo(s, was), none: "Nada para desfazer.", done: () => "Desfeito.", undo: true });
@@ -67,6 +69,7 @@ export function makeApply({ game, redraw, before, keep, kept }: Deps) {
     let done = 0, end = "", want: Save | null = null;
     try {
       const plan = await job.plan(save), total = plan.steps.length, lost = plan.lost ? ` ${plan.lost === 1 ? "1 item, pet ou herói não existe" : `${plan.lost} itens, pets ou heróis não existem`} mais.` : "";
+      if (halted()) { say("Parado."); return; }
       if (!total) { say(job.none + lost); return; }
       if (!job.undo) keep(snapshot(save, plan.end));
       for (const step of plan.steps) {

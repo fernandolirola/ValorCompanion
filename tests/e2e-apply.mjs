@@ -30,7 +30,7 @@ assert.match(await status.innerText(), /Feche a janela/); await page.evaluate(()
 console.log("ok não atropela janela aberta");
 
 const start = await look();
-await go.click(); await status.getByText(/^1 de \d+/).waitFor({ timeout: 20000 }); await page.screenshot({ path: "dist-preview/aplicar-andando.png" });
+await go.click(); await status.getByText(/^1 de \d+/).waitFor({ timeout: 70000 }); await page.screenshot({ path: "dist-preview/aplicar-andando.png" });
 await status.getByText(/^2 de \d+/).waitFor(); await stop.click();
 await status.getByText(/^Parado\. \d+ de \d+ feitos\.$/).waitFor();
 await page.evaluate(() => window.__vi.saveLocal()); await go.waitFor({ timeout: 50000 });
@@ -38,7 +38,7 @@ const half = await look(); await page.waitForTimeout(1500);
 assert.deepEqual((await look()).party, half.party); assert.ok(half.power > start.power);
 console.log("ok parar:", await status.innerText());
 
-await go.click(); await status.getByText("Conferindo").waitFor({ timeout: 90000 });
+await go.click(); await status.getByText("Conferindo").waitFor({ timeout: 110000 });
 await page.evaluate(() => window.__vi.saveLocal());
 await status.getByText(/^(\d+) de \1 aplicados\.$/).waitFor({ timeout: 50000 });
 const end = await look();

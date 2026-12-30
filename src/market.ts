@@ -4,9 +4,9 @@ import type { Role } from "./rules";
 
 export type Currency = "gold" | "dia";
 export type Listing = {
-  id: string; kind: "item" | "hero"; name: string; r: number; cur: Currency; price: number; auction: boolean; mine: boolean;
-  item?: Item; pot?: number; role?: Role;
-  /** Quanto está abaixo do preço normal, de 0 a 1. Ausente enquanto há poucos anúncios guardados. */
+  id: string; kind: "item" | "hero" | "pet"; name: string; r: number; cur: Currency; price: number; auction: boolean; mine: boolean;
+  item?: Item; pot?: number; role?: Role; lv?: number; bright?: boolean; lines?: string[];
+  /** Quanto está abaixo do preço estimado, de 0 a 1. Ausente enquanto não há estimativa. */
   under?: number;
 };
 
@@ -32,6 +32,7 @@ export function showPrice(n: number): string {
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** Os preços que valem para o alvo. O da moeda não escolhida fica guardado, mas não conta. */
+export const CURRENCY: Record<Currency, string> = { gold: "ouro", dia: "diamantes" };
 export const caps = (t: Target): Record<Currency, number> => ({ gold: t.cur === "dia" ? 0 : t.maxGold, dia: t.cur === "gold" ? 0 : t.maxDia });
 const priced = (t: Target) => caps(t).gold > 0 || caps(t).dia > 0;
 const limit = (l: Listing, t: Target) => caps(t)[l.cur];

@@ -13,7 +13,7 @@ function row(l: Line) {
     l.known && l.pos != null && h("small", {}, l.max ? "máx" : `${Math.round(l.pos * 100)}%`));
 }
 
-export function tooltipBody(it: Item, rules: Rule[]): HTMLElement {
+export function tooltipBody(it: Item, rules: Rule[], money: [string, string][] = []): HTMLElement {
   const r = RARITIES[it.r], q = quality(it), t = q == null ? null : tierOf(q), rf = refineOf(it), lines = lineInfo(it), hit = matchRule(it, rules), scores = roleScores(it);
   const best = scores ? Math.max(...Object.values(scores)) : 0;
   return h("div", { className: "tip", style: `--rc:${r.color}` },
@@ -22,6 +22,7 @@ export function tooltipBody(it: Item, rules: Rule[]): HTMLElement {
       t ? h("strong", { style: `color:${t.color}` }, `${q} ${t.name}`) : h("strong", { className: "off" }, "sem nota")),
     h("ul", {}, ...lines.map(row)),
     scores && h("div", { className: "roles" }, ...ROLES.map((k) => h("span", { className: scores[k] === best ? "top" : "" }, ROLE_NAME[k], h("b", {}, String(scores[k]))))),
+    ...money.map(([a, b]) => h("p", { className: "money" }, a, h("b", {}, b))),
     hit && h("p", { className: "hit" }, `Filtro: ${hit.name}`));
 }
 

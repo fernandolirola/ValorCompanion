@@ -1,11 +1,12 @@
 import { matchRule, type Rule } from "../filter";
 import { bestRole, lineInfo, pct, quality, type Item } from "../item";
-import { hitTarget, type Listing, type Target } from "../market";
+import { CURRENCY, hitTarget, showPrice, type Listing, type Target } from "../market";
+import type { Paid, PaidBook } from "../paid";
 import { nameOf } from "../power";
 import type { Prices } from "../prices";
 import { ROLE_SHORT, lineColor, tierOf } from "../rules";
 import { savedGame, savedItems } from "../save";
-import { CARDS, FILTERED, HEROES, LISTINGS, itemOf, lineEls, listingOf, potentialOf } from "../scan";
+import { CARDS, FILTERED, HEROES, LISTINGS, boughtKey, itemOf, lineEls, listingOf, offerOf, potentialOf } from "../scan";
 import { bestGain, gainFor, spareItems, teamOf, type Team, type Use } from "../team";
 import { h } from "./dom";
 
@@ -87,9 +88,32 @@ function note(el: HTMLElement, n: Note | null | undefined) {
   lines ? lines.after(g) : (el.matches(".pick") && side ? side : el).append(g);
 }
 
+export const paidText = (p: Paid) => `${showPrice(p.price)} ${p.cur === "dia" && p.price === 1 ? "diamante" : CURRENCY[p.cur]}`;
+/** O preço estimado de um item em cada moeda que tem anúncios suficientes. */
+export const worthText = (it: Item, prices: Prices) => (["gold", "dia"] as const).flatMap((cur) => {
+  const e = prices.estimate({ id: "", kind: "item", name: it.nm, r: it.r, cur, price: 0, auction: false, mine: true, item: it });
+  return e ? [paidText({ key: "", at: 0, cur, price: e.price })] : [];
+}).join(" ou ");
+const MINE = '.mkc.mine, .mkc[data-act="mkSell"], .mkc.off';
+
+/** Quanto pagou e o preço estimado: uma linha nos cartões do jogador, um quadro nas janelas de compra e venda. */
+function money(el: HTMLElement, it: Item | null, show: boolean, prices: Prices, book: PaidBook) {
+  const seen = el.matches(".im-top"), top = seen || el.matches(".mkm-top"), place = top ? el.parentElement! : el, old = place.querySelector<HTMLElement>(":scope > .vc-m");
+  const offer = top && !seen && show ? offerOf(el, it) : null, key = show && (seen || offer?.selling || el.matches(MINE)) ? boughtKey(el) : null;
+  const paid = key ? book.of(key) : null, worth = offer && prices.estimate(offer.listing), any = seen && show && it ? worthText(it, prices) : "";
+  const rows = [paid && ["Você pagou", paidText(paid)], any ? ["Preço estimado", any] : worth && ["Preço estimado", `${showPrice(worth.price)} (${showPrice(worth.lo)} a ${showPrice(worth.hi)})`]].filter((x): x is string[] => !!x), k = rows.flat().join("|");
+  if ((old?.dataset.k ?? "") === k) return;
+  old?.remove();
+  if (!k) return;
+  const box = h("div", { className: "vc-m" }, ...rows.map(([a, b]) => h("span", { title: a === "Preço estimado" ? "Pelos anúncios que você viu nos últimos 14 dias, conforme raridade, nota, força e refino. Em herói contam Potencial e nível, e em pet, as linhas. Entre parênteses, a faixa em que fica metade deles." : null }, a, h("b", {}, b))));
+  box.dataset.k = k;
+  const lines = !top && el.querySelector(".mkc-l, .mkc-b");
+  top ? el.after(box) : lines ? lines.after(box) : el.append(box);
+}
+
 const NOTED = ".icard, .drop, .cxi, .mkc, .pick", CHEAP = 0.15;
 
-export function paint(rules: Rule[], targets: Target[], opt: Options, prices: Prices, cards: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>(CARDS)): Found[] {
+export function paint(rules: Rule[], targets: Target[], opt: Options, prices: Prices, book: PaidBook, cards: Iterable<HTMLElement> = document.querySelectorAll<HTMLElement>(CARDS)): Found[] {
   const found: Found[] = [];
   const active = rules.some((r) => r.on), save = savedItems(), game = savedGame(), team = game && opt.marks ? teamOf(game) : null, listed: Listing[] = [];
   for (const el of cards) {
@@ -97,14 +121,16 @@ export function paint(rules: Rule[], targets: Target[], opt: Options, prices: Pr
     badge(el, it, opt.marks);
     ranges(el, it, opt.marks);
     if (el.matches(NOTED)) note(el, it && team ? noteOf(el, it, team, save.get(it.id!) === it) : null);
+    if (el.matches(".mkm-top, .im-top, .mkc")) money(el, it, opt.marks, prices, book);
     const filtered = active && it && el.matches(FILTERED);
     const listing = el.matches(LISTINGS) ? listingOf(el, it) : null;
     if (listing) {
       listed.push(listing);
-      const normal = listing.auction ? null : prices.normal(listing), off = normal ? 1 - listing.price / normal : null;
+      const worth = listing.auction ? null : prices.estimate(listing), off = worth ? 1 - listing.price / worth.price : null;
       if (off != null) listing.under = off;
-      const box = el.querySelector<HTMLElement>(".mkc-p"), text = opt.marks && !listing.mine && off != null && off >= CHEAP ? `${pct(Math.floor(off * 100) / 100)} abaixo` : "";
+      const box = el.querySelector<HTMLElement>(".mkc-p"), cheap = off != null && off >= CHEAP, text = opt.marks && !listing.mine && worth ? cheap ? `${pct(Math.floor(off! * 100) / 100)} abaixo de ${showPrice(worth.price)}` : `Estimado ${showPrice(worth.price)}` : "";
       if (box && (box.dataset.vcu ?? "") !== text) text ? (box.dataset.vcu = text) : delete box.dataset.vcu;
+      box?.classList.toggle("vc-cheap", !!text && cheap);
     }
     const target = listing && hitTarget(listing, targets);
     if (target) found.push({ el, listing: listing!, target });

@@ -1,6 +1,7 @@
 import { itemName, type Advice } from "../advice";
 import { PET_NAME, SET_NAME } from "../gamedata";
 import { pct, type Item } from "../item";
+import type { Fought } from "../gear";
 import { showTime } from "../goals";
 import { showPrice } from "../market";
 import { nameOf, potential, stageName, type Hero, type Pet } from "../power";
@@ -47,9 +48,11 @@ function farm({ farm: f, modes: m }: Advice) {
 
 /** Só os conselhos que o botão Aplicar resolve. */
 export const canApply = (a: Advice | null) => !!a && a.swaps.length + a.outfits.length + a.equips.length + a.pets.length + a.skills.length > 0;
+const swapsText = (n: number) => (n === 1 ? "1 troca para testar" : `${n} trocas para testar`);
 
-export function adviceBody(a: Advice | null, see: See): HTMLElement[] {
-  if (!a) return [h("p", {}, "Não consegui ler sua equipe.")];
+export function adviceBody(f: Fought | null, see: See, test: () => void): HTMLElement[] {
+  const a = f?.advice;
+  if (!f || !a) return [h("p", {}, "Não consegui ler sua equipe.")];
   const groups = [
     ...group("Farmar", farm(a)),
     ...group("Treinar para o futuro", a.trains.map((t) => {
@@ -65,8 +68,11 @@ export function adviceBody(a: Advice | null, see: See): HTMLElement[] {
       el.title = build.note ? `Build de mapa que o jogo recomenda. O jogo mediu: ${build.note}.` : "Build de mapa que o jogo recomenda.";
       return el;
     }), "build do jogo"),
-    ...group("Equipar", [...a.outfits.map((o) => row([`Conjunto ${SET_NAME[o.family]} em `, hero(o.hero)], gain(o.gain), o.swaps.map(itemName).join(", "), () => see(o.swaps.map((x) => equipGoal(x.id!, o.hero.id))))), ...a.equips.map((e) => row([item(e.item), ` em ${nameOf(e.hero)}`], gain(e.gain), e.old ? `Sai ${itemName(e.old)}` : "", () => see([equipGoal(e.item.id!, e.hero.id)]))),
-      ...a.pets.map((p) => row(["Pet ", pet(p.pet), ` em ${nameOf(p.hero)}`], gain(p.gain), p.old ? `Sai ${PET_NAME[p.old.sp] ?? "Pet"}` : "", () => see([petGoal()])))], "poder"),
+    ...group("Equipar", [
+      f.waiting > 0 && h("div", { className: "adv see" }, h("span", {}, swapsText(f.waiting)), h("b", {}, ""), h("button", { className: "btn x", type: "button", title: "Simula lutas com o motor do jogo e só mostra os itens que vencerem.", onclick: test }, "Testar")),
+      f.gain > 0 && row("Força em batalha", gain(f.gain)),
+      ...a.outfits.map((o) => row([`Conjunto ${SET_NAME[o.family]} em `, hero(o.hero)], gain(o.gain), o.swaps.map(itemName).join(", "), () => see(o.swaps.map((x) => equipGoal(x.id!, o.hero.id))))), ...a.equips.map((e) => row([item(e.item), ` em ${nameOf(e.hero)}`], e.gain ? gain(e.gain) : "", e.old ? `Sai ${itemName(e.old)}` : "", () => see([equipGoal(e.item.id!, e.hero.id)])))].filter((x) => !!x)),
+    ...group("Pets", a.pets.map((p) => row([pet(p.pet), ` em ${nameOf(p.hero)}`], gain(p.gain), p.old ? `Sai ${PET_NAME[p.old.sp] ?? "Pet"}` : "", () => see([petGoal()]))), "poder"),
     ...group("Refinar", a.refines.map((r) => row([item(r.item), ` de ${nameOf(r.hero)}`], gain(r.gain),
       `${pct(r.chance)} de chance, ${r.frag} fragmentos em média${r.missing ? `, faltam ${r.missing}` : ""}`, () => see([refineGoal(r.item.id!)]))), "poder"),
     ...group("Itens sobrando", spare(a)),

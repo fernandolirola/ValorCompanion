@@ -1,5 +1,5 @@
 import {
-  AGENTS, HERO_MULT, HERO_XP, PET_BASE, PET_MOD, PET_ROLE_K, PET_ROLE_SPECIES, PET_SCALE, PET_SHINY_K, PET_TEAM, POWER_WEIGHTS, ROLE_BASE, SETS, SET_FLAT, SET_SCALE, TIER_HOURS,
+  AGENTS, HERO_MULT, HERO_XP, PET_BASE, PET_LINE, PET_MOD, PET_ROLE_K, PET_ROLE_SPECIES, PET_SCALE, PET_SHINY_K, PET_TEAM, POWER_WEIGHTS, ROLE_BASE, SETS, SET_FLAT, SET_SCALE, TIER_HOURS,
   DIFFS, DUNGEON_STAGE,
 } from "./gamedata";
 import { refineOf, type Item } from "./item";
@@ -74,10 +74,14 @@ function addSets(gear: Item[], raw: Bag, m: Bag) {
   }
 }
 
+const petValue = (pet: Pet, k: string) => Math.round((PET_BASE[k] || 0) * PET_SCALE[pet.r] * (PET_ROLE_SPECIES.includes(pet.sp) ? PET_ROLE_K : 1) * (pet.br && !PET_TEAM.includes(k) ? PET_SHINY_K : 1) * 1e4) / 1e4;
+/** As linhas como o jogo escreve. */
+export const petLines = (pet: Pet) => pet.ln.map((k) => `${PET_LINE[k] ?? k} +${String(Math.round(petValue(pet, k) * 1e4) / 100).replace(".", ",")}%`);
+
 function addPet(pet: Pet, m: Bag) {
   for (const k of pet.ln) {
     if (PET_TEAM.includes(k)) continue;
-    const v = Math.round((PET_BASE[k] || 0) * PET_SCALE[pet.r] * (PET_ROLE_SPECIES.includes(pet.sp) ? PET_ROLE_K : 1) * (pet.br ? PET_SHINY_K : 1) * 1e4) / 1e4;
+    const v = petValue(pet, k);
     m[PET_MOD[k] ?? k] = (m[PET_MOD[k] ?? k] || 0) + v;
   }
 }

@@ -72,7 +72,7 @@ await panel.getByText("Itens sobrando").waitFor();
 await page.evaluate(() => { const V = window.__vi; V.S.pets = { p1: { ...V.petMake("foice", 6, Math.random), ln: ["dano", "critDmg", "bossDmg"] } }; V.saveLocal(); V.renderPanel(); });
 await panel.getByText("Foice").waitFor();
 const advice = await panel.innerText();
-assert.match(advice, /Pet Foice em \S+\n\+[\d,]+%/);
+assert.match(advice, /Foice em \S+\n\+[\d,]+%/);
 assert.match(advice, /Masmorras\nVale testar\n/);
 await clean(); await page.screenshot({ path: "dist-preview/conselhos.png" });
 await panel.evaluate((e) => { e.scrollTop = 1e4; }); await page.screenshot({ path: "dist-preview/conselhos-fim.png" });
@@ -81,6 +81,7 @@ console.log("ok conselhos novos");
 // O Ver leva da aba ao herói pelos destaques.
 await page.evaluate(() => { window.__fake = 0; document.addEventListener("click", (e) => { if (!e.isTrusted) window.__fake++; }, true); });
 await page.locator('#tabs .nv[data-tab="jogar"]').click(); await clean();
+await panel.getByRole("button", { name: "Testar", exact: true }).click(); await panel.locator(".simrun").waitFor(); await panel.locator(".simrun").waitFor({ state: "hidden", timeout: 60000 });
 const goal = await panel.evaluate((e) => { e.scrollTop = 0; return [...e.querySelectorAll(".adv.see button")].filter((b) => /^Equipar/.test(b.closest("section").textContent)).map((b) => b.getAttribute("aria-label")).find((t) => / em /.test(t) && !/Conjunto|Pet /.test(t)); });
 await ext.getByRole("button", { name: goal, exact: true }).click(); assert.equal(await panel.isVisible(), false);
 const see = page.locator("[data-vc-see]"), path = [];
@@ -118,8 +119,8 @@ console.log("ok evolução");
 
 await ext.getByRole("tab", { name: "Sniper" }).click();
 await ext.getByRole("button", { name: "Novo alvo" }).click();
-await panel.getByText("Abaixo do preço normal").waitFor();
-await panel.locator("label", { hasText: "Abaixo do preço normal" }).locator("input").fill("30");
+await panel.getByText("Abaixo do preço estimado").waitFor();
+await panel.locator("label", { hasText: "Abaixo do preço estimado" }).locator("input").fill("30");
 await panel.getByText("Juntando preços do Mercado").first().waitFor();
 await ext.getByRole("button", { name: "Pronto" }).click();
 const sell = (first) => page.evaluate((p) => {
@@ -128,11 +129,11 @@ const sell = (first) => page.evaluate((p) => {
   document.querySelector("#panel").innerHTML = `<section class="sec"><div class="grid mk-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${rows.map(V.mkCard).join("")}</div></section>`;
 }, first);
 await sell(9000); await page.waitForTimeout(1500);
-assert.equal(await page.locator("[data-vcu]").count(), 0, "10% abaixo não é destaque");
+assert.equal(await page.locator(".vc-cheap").count(), 0, "10% abaixo não é destaque");
 await sell(6000);
-await page.locator('[data-id="b0"] [data-vcu="41% abaixo"]').waitFor();
+await page.locator('[data-id="b0"] [data-vcu^="41% abaixo de"]').waitFor();
 await ext.locator(".snipes").getByText("1 achado").waitFor();
-assert.equal(await page.locator("[data-vcu]").count(), 1);
+assert.equal(await page.locator(".vc-cheap").count(), 1);
 await clean(); await page.evaluate(() => document.querySelector(".mk-grid").scrollIntoView({ block: "center" })); await page.screenshot({ path: "dist-preview/preco.png" });
 console.log("ok preço normal e sniper por porcentagem");
 

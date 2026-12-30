@@ -138,6 +138,10 @@ export const SET_SCALE = [0.4, 0.5, 0.62, 0.78, 1, 1.15, 1.35, 1.55, 1.75];
 export const SET_FLAT = ["extraHits", "setEcho", "setCounter", "setStun"];
 
 export const PET_BASE: Record<string, number> = { dano: 0.05, vida: 0.06, dmgRed: 0.04, healPow: 0.1, shieldPow: 0.15, critDmg: 0.09, bossDmg: 0.07, xp: 0.1, gold: 0.15, ms: 0.06, dodge: 0.02, thorns: 0.08, lifesteal: 0.03, cdr: 0.05, abilPow: 0.1, bufPow: 0.03, debPow: 0.04, buffDur: 0.08 };
+export const PET_LINE: Record<string, string> = {
+  dano: "Dano", vida: "Vida", dmgRed: "Redução de dano", healPow: "Cura", shieldPow: "Escudo", critDmg: "Dano crítico", bossDmg: "Dano em chefes", xp: "EXP da equipe", gold: "Ouro da equipe", ms: "Movimento da equipe",
+  dodge: "Esquiva", thorns: "Espinhos", lifesteal: "Roubo de vida", cdr: "Recarga", abilPow: "Habilidades", bufPow: "Força de buff", debPow: "Força de debuff", buffDur: "Duração de efeitos",
+};
 export const PET_TEAM = ["xp", "gold", "ms"];
 export const PET_SCALE = [0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 1, 1.3, 1.6];
 export const PET_MOD: Record<string, string> = { dano: "petDmg", vida: "petHp" };

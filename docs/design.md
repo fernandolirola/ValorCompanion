@@ -16,7 +16,7 @@ mais a qualidade que o jogo só mostra na tela de combinar.
 ## Comportamento
 - **Qualidade**: mesma conta e mesmos nomes da Forja (`itemQual` e `POT_TIERS` do jogo).
 - **Faixas no item**: cada atributo mostra a faixa já com o refino e uma barra com a posição do valor dentro dela.
-- **Hidra, Infinito e Travessia**: as peças têm atributos e efeitos 20% maiores, então a faixa, a qualidade e a nota comparam com o melhor da própria coleção. O preço normal delas é separado do das peças comuns.
+- **Hidra, Infinito e Travessia**: as peças têm atributos e efeitos 20% maiores, então a faixa, a qualidade e a nota comparam com o melhor da própria coleção. No preço estimado, elas têm um peso próprio.
 - **Dica**: aparece ao passar o mouse onde o jogo não lista os atributos, como na Forja e nos equipamentos do herói.
 - **Nota por função**: 0 a 100, comparada ao melhor item possível da mesma raridade e do mesmo tipo, com os pesos do jogo.
 - **Selo**: qualidade em cada item do inventário, Forja, equipamento, baús e mercado. Nos cartões, também a melhor função.
@@ -60,13 +60,16 @@ O botão troca heróis, itens, pets e habilidades. Refinar, vender, combinar, an
 Guarda a equipe, os itens, os pets e as habilidades dos heróis que a mudança vai alterar, só com os ids. O botão aparece por até 24 horas, enquanto a equipe estiver diferente da guardada, e desfaz só a última mudança. Itens vendidos ou combinados nesse tempo são pulados e contados na mensagem.
 
 ### Simular batalhas
-Os botões Fases, Equipe, Habilidades, Torre, Masmorras e Travessia lutam com o motor do próprio jogo. Equipe e Habilidades têm um botão para aplicar o resultado.
+Os botões Fases, Itens, Equipe, Habilidades, Torre, Masmorras e Travessia lutam com o motor do próprio jogo. Equipe e Habilidades têm um botão para aplicar o resultado.
 - A extensão baixa os arquivos públicos que o site já carregou e os executa em uma página isolada (`sandbox` do manifesto), com uma cópia do save. Essa página não tem rede, não alcança o jogo aberto e é descartada ao parar ou depois de dois minutos sem uso.
 - A Chrome Web Store proíbe código baixado da rede, então a extensão com o simulador só pode ser instalada pela pasta.
 - Cada mudança passa por poucas lutas, as melhores passam por mais, e o resultado é conferido com lutas novas. Só vira sugestão quando o ganho passa do dobro do erro da medida.
 - No mapa, a medida é a força que a equipe precisa para vencer a próxima fase. Contar fases empatava, porque o fim de cada dificuldade é uma barreira.
 - Na Torre e nas masmorras, a medida é o andar ou nível alcançado, mais a vida tirada do chefe seguinte.
 - Na Travessia, testa os trios da rodada atual e ajusta kit e habilidades. Não conta bênçãos nem a ajuda dos outros jogadores.
+
+### Teste de itens em batalha
+O grupo Equipar só mostra itens que venceram os atuais em lutas simuladas no mapa. O teste compara a escolha do Equipar melhores itens do jogo, a da conta do Poder e, em cada espaço, os dois itens soltos que mais prometem. Aplicar conselhos roda o teste antes de clicar, quando há troca ainda não testada. Item novo ou outra equipe pedem um teste novo.
 
 ### Medidas de itens, conjuntos e heróis
 `node tools/test-roles.mjs notas|conjuntos|herois` mede cada um na batalha simulada. São heróis Lendários de nível 90, um por função, nas fases 150 e 156 do Normal.
@@ -87,4 +90,14 @@ Com as habilidades da build de mapa, 22 contas sorteadas em 30/12/2026 chegaram 
 ## Sniper de mercado
 Cada alvo aceita ouro, diamante ou os dois.
 O jogo busca os anúncios só quando o jogador abre a aba ou clica em Atualizar. O sniper confere cada lista carregada e avisa dos anúncios até o preço definido.
-O preço normal é o preço do meio dos anúncios vistos nos últimos 14 dias com a mesma moeda, raridade, faixa de refino e qualidade parecida (até 10 pontos). Exige oito anúncios e ignora leilões. São preços pedidos, que podem ser maiores do que os de venda.
+A porcentagem do alvo compara o anúncio com o preço estimado.
+
+## Preços do Mercado
+**Preço estimado**: regressão (ridge) do logaritmo do preço sobre os anúncios vistos nos últimos 14 dias, com moeda, raridade, peça, conjunto, nota, força na melhor função e refino. Em herói contam função, Potencial, nível e Brilhante, e em pet, as linhas. Item, herói e pet têm contas separadas.
+- Anúncio recente pesa mais, e preço absurdo pesa menos a cada passada. Leilões e anúncios próprios não entram.
+- Exige 30 anúncios na moeda e 5 da mesma raridade. Cada anúncio é previsto por uma conta que não o viu, e a estimativa some quando o erro do meio passa do dobro.
+- São preços pedidos, que podem ser maiores do que os de venda.
+- Em um mercado inventado, com 10% de preços absurdos, o erro do meio foi de 20% com 120 anúncios e 13% com 1000. O preço do meio, usado até a 0.6.2, errava 79% e 64%. Não foi medido com preços reais.
+- O botão Carregar até estimar usa o Ver mais anúncios do jogo, até 8 páginas, depois de um clique do jogador.
+
+**Quanto pagou**: o clique em Comprar guarda o preço, e a compra só conta quando o objeto chega ao save. O Histórico do jogo, quando aberto, completa as compras antigas. A ligação usa o número do objeto, que não muda no refino, e os atributos quando o objeto está anunciado.

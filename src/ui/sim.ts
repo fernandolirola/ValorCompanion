@@ -1,4 +1,5 @@
 import type { Kept, Save } from "../advice";
+import type { Tested } from "../gear";
 import { goalOf, type Before } from "../goto";
 import { pct } from "../item";
 import { nameOf, stageName } from "../power";
@@ -7,9 +8,10 @@ import { makeSim } from "../sim/client";
 import type { Op, Told } from "../sim/types";
 import { h } from "./dom";
 
-type Deps = { game: () => Save | null; home: () => ParentNode; change: (goal: Before, done: string) => void; tested: (k: Kept) => void };
+type Deps = { game: () => Save | null; home: () => ParentNode; change: (goal: Before, done: string) => void; tested: (k: Kept) => void; geared: (t: Tested) => void };
 const OPS: [Op, string, string][] = [
   ["stages", "Fases", "Até onde a equipe vence e quais fases liberadas rendem mais, sem perder."],
+  ["items", "Itens", "Testa no mapa a escolha do botão do jogo, a nossa e trocas avulsas do inventário. O que vencer aparece em Equipar."],
   ["team", "Equipe", "Testa a reserva no lugar de cada titular no mapa."],
   ["skills", "Habilidades", "Testa todos os pares de habilidades de cada herói no mapa."],
   ["tower", "Torre", "Testa heróis e habilidades na equipe da Torre."],
@@ -22,7 +24,7 @@ const row = (main: string | (string | HTMLElement)[], value = "", note = "") => 
 const tint = (r: number, text: string) => h("i", { style: `color:${RARITIES[r].color}` }, text);
 
 /** Lutas simuladas com o motor do próprio jogo, em uma página isolada da extensão. */
-export function makeSimBox({ game, home, change, tested }: Deps) {
+export function makeSimBox({ game, home, change, tested, geared }: Deps) {
   const sim = makeSim(home), out = h("div", {}), text = h("p", { role: "status" }), bar = h("progress", { max: 1, value: 0, "aria-label": "Simulação" });
   const stop = h("button", { className: "btn", type: "button", onclick: () => sim.stop() }, "Parar"), live = h("div", { className: "simrun", hidden: true }, bar, stop);
   const picks = OPS.map(([op, label, title]) => h("button", { className: "chip", type: "button", title, "aria-pressed": "false", onclick: () => void run(op) }, label));
@@ -38,6 +40,7 @@ export function makeSimBox({ game, home, change, tested }: Deps) {
       };
       return [row("Vence até", t.limit < 0 ? "Nenhuma" : stageName(t.limit)), ...best("Mais ouro", "gold"), ...best("Mais EXP", "xp")];
     }
+    if (t.kind === "items") return [t.better ? row("Força em batalha", `+${pct(t.tested.gain)}`, "As trocas estão em Equipar") : h("p", {}, "Nenhuma troca venceu os itens de agora.")];
     if (t.kind === "cross") return [row("Lutas vencidas no teste", pct(t.wins)), ...t.team.map((r) => row([tint(r.r, r.name)], `Kit ${r.kit}`, r.skills.join(" e ")))];
     const score = t.kind === "tower" ? ["Andar", num(Math.max(0, t.from)), num(t.to)] : t.kind === "dungeon" ? ["Nível médio", num(Math.max(0, t.from)), num(t.to)] : null;
     if (!t.better) return [score && row(score[0], score[1]), h("p", {}, "Não achei mudança que ajude.")].filter((x) => !!x);
@@ -65,10 +68,18 @@ export function makeSimBox({ game, home, change, tested }: Deps) {
     try {
       const t = await sim.run(op, copy, (p) => { bar.value = p; });
       if (t) out.replaceChildren(...show(t, copy)); else clear();
+      if (t?.kind === "items") geared(t.tested);
     } catch (e) {
       console.error("ValorCompanion", e);
       say(e instanceof Error && e.message.endsWith(".") ? e.message : "A simulação falhou.");
     } finally { live.hidden = true; for (const p of picks) p.disabled = false; }
   }
-  return { box, owns: (el: Element | null) => !!el && box.contains(el) };
+  /** O teste de itens pedido pelo Aplicar conselhos. */
+  async function gear(s: Save, part: (p: number) => void): Promise<Tested | null> {
+    const t = await sim.run("items", s, part);
+    if (t?.kind !== "items") return null;
+    geared(t.tested);
+    return t.tested;
+  }
+  return { box, gear, stop: () => sim.stop(), start: (op: Op) => void run(op), owns: (el: Element | null) => !!el && box.contains(el) };
 }

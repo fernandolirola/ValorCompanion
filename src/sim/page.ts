@@ -1,10 +1,13 @@
 import type { Save } from "../advice";
-import { campMode, climb, cross, dungeonMode, farm, nextStage, skills, swaps, towerMode, type Engine, type Runner, type Squad } from "./search";
+import { byPower, lastItem } from "../gear";
+import { campMode, climb, cross, dungeonMode, farm, gears, nextStage, skills, swaps, towerMode, type Engine, type Runner, type Squad } from "./search";
 import type { Ask, Reply, Told } from "./types";
 
 // Página isolada da extensão: sem rede, sem acesso ao jogo aberto nem ao armazenamento. Roda o código público do jogo sobre uma cópia do save.
 type Any = any; // eslint-disable-line
 const NAMES = ["campSim", "dunSim", "twSim", "exSim", "tpSnap", "formationOrder", "newState", "deepFill", "twFloor", "AGENTS", "AGENT_IDX", "DEFAULT_ABIL", "xpFrontMul", "exHeroes", "exRotInfo", "exNew", "exFightOf", "exMap", "EX_KITS", "EX", "AGENTS"];
+/** Sem o botão de equipar do jogo, o teste de itens usa só a nossa conta. */
+const EXTRA = ["bestItemsFor", "heroInUseIds"];
 const soon = window.setTimeout.bind(window), tell = (m: Reply) => parent.postMessage(m, "*");
 let G: Any = null;
 
@@ -17,7 +20,7 @@ function load(code: string) {
   const el = document.createElement("script");
   // Vencer a fase mais alta entrega baú e redesenha o menu, e nada disso existe aqui.
   const off = ["renderTabs", "grantChest", "bpAdd", "fragDrop"].map((n) => `if(typeof ${n}==="function")${n}=()=>0;`).join("");
-  el.textContent = `(function(){\n${code}\n;${off}window.__sim={${[...new Set(NAMES)].map((n) => `${n}:typeof ${n}==="undefined"?undefined:${n}`).join(",")},put(v){S=v;rebuildMaps()}};})();`;
+  el.textContent = `(function(){\n${code}\n;${off}window.__sim={${[...new Set([...NAMES, ...EXTRA])].map((n) => `${n}:typeof ${n}==="undefined"?undefined:${n}`).join(",")},put(v){S=v;rebuildMaps()}};})();`;
   document.body.append(el); el.remove();
   G = (window as Any).__sim;
   if (!G || NAMES.some((n) => G[n] === undefined)) { G = null; throw new Error("O jogo mudou e o simulador não abriu."); }
@@ -50,6 +53,15 @@ function engine(s: Save): Engine {
   };
 }
 
+/** O que o Equipar melhores itens do jogo faria, em uma cópia. */
+function byButton(s: Any, ids: number[]): Record<string, Record<string, number>> | null {
+  if (!G.bestItemsFor || !G.heroInUseIds) return null;
+  const copy = structuredClone(s), team = ids.map((id) => copy.heroes.find((h: Any) => h.id === id));
+  try { G.put(copy); G.bestItemsFor(team, G.heroInUseIds()); return Object.fromEntries(team.map((h: Any) => [h.id, { ...h.eq }])); }
+  catch { return null; }
+  finally { G.put(s); }
+}
+
 async function answer(ask: Ask): Promise<Told> {
   const s: Any = Object.assign(G.newState(), structuredClone(ask.save));
   G.put(s);
@@ -61,6 +73,12 @@ async function answer(ask: Ask): Promise<Told> {
   const party = squad(s.party), near = s.prog?.max ?? 0;
   if (ask.op === "stages") return { kind: "stages", ...await farm(e, party, s, (x) => G.xpFrontMul(x, s.prog.max), tick) };
   if (ask.op === "team") return told("team", party, await climb(campMode(e, nextStage(e, party, near)), party, swaps(s, party, 8, true), tick));
+  if (ask.op === "items") {
+    const whole = [byPower(ask.save), byButton(s, party.map((u) => u.id))].filter((x) => !!x);
+    const b = await climb(campMode(e, nextStage(e, party, near)), party, gears(s, party, whole), tick);
+    const gear = b.better ? Object.fromEntries(b.squad.map((u) => [u.id, u.eq])) : {};
+    return { kind: "items", better: b.better, tested: { party: party.map((u) => u.id).sort((x, y) => x - y), upTo: lastItem(ask.save), gain: b.better ? Math.exp(b.to - b.from) - 1 : 0, gear } };
+  }
   if (ask.op === "skills") return told("skills", party, await climb(campMode(e, nextStage(e, party, near)), party, skills(e, party), tick));
   if (ask.op === "dungeon") return told("dungeon", party, await climb(dungeonMode(e), party, [...swaps(s, party, 5), ...skills(e, party)], tick));
   if (ask.op === "tower") {

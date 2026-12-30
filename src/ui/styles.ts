@@ -25,6 +25,8 @@ button, input, select { font: inherit; color: inherit; }
 .tip li small { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 .tip li.max b, .tip li.max small { color: #ffe066; }
 .tip p { margin: 9px 0 0; font-size: 12px; color: #c9c2e6; }
+.tip p.money { display: flex; justify-content: space-between; gap: 12px; }
+.tip p.money b { color: #fff; font-variant-numeric: tabular-nums; }
 .tip p.hit { color: #ffe066; font-weight: 700; }
 .roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .roles span { padding: 1px 6px; font-size: 12px; border-radius: 4px; background: rgba(255, 255, 255, 0.07); color: #c9c2e6; }

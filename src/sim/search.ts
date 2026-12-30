@@ -2,6 +2,7 @@ import type { Save } from "../advice";
 import { outlook } from "../future";
 import type { Item } from "../item";
 import { heroPower, known, type Hero } from "../power";
+import { SLOTS } from "../rules";
 
 export type Unit = { id: number; eq: Record<string, number>; ab: number[] };
 export type Squad = Unit[];
@@ -74,6 +75,20 @@ export function swaps(s: Save, q: Squad, bench = 8, lasting = false): Change[] {
     const own = heroPower(h, gear(h.eq ?? {}), pet(h)), lent = pinned(out) ? 0 : heroPower(h, gear(out.eq), pet(h)), eq = lent > own ? out.eq : h.eq ?? {};
     return [{ on: [`in${h.id}`, `a${h.a}`, `out${out.id}`], make: (now: Squad) => now.some((u) => u.id === out.id) ? now.map((u) => (u.id === out.id ? { id: h.id, eq, ab: h.ab ?? [0, 1] } : u)) : null }];
   }));
+}
+
+/** Equipes inteiras já vestidas e, em cada espaço, os itens livres que mais prometem. */
+export function gears(s: Save, q: Squad, whole: Record<string, Record<string, number>>[], each = 2): Change[] {
+  const hero = (id: number) => s.heroes.find((h) => h.id === id)!, byId = new Map(s.items.map((it) => [it.id!, it])), pin = (id?: number) => !!(byId.get(id!) as { pn?: number } | undefined)?.pn;
+  const all = whole.map((w): Change => ({ on: ["whole"], make: (now) => now.map((u) => ({ ...u, eq: { ...(w[u.id] ?? u.eq) } })) }));
+  const loose = s.items.filter((it) => !(it as { eq?: number }).eq);
+  return [...all, ...q.flatMap((u) => {
+    const h = hero(u.id), pet = h.pt ? s.pets?.[h.pt] ?? null : null, power = (eq: Record<string, number>) => heroPower(h, Object.values(eq).map((id) => byId.get(id)).filter((it): it is Item => !!it), pet);
+    return SLOTS.flatMap((slot) => pin(u.eq[slot]) ? [] : loose.filter((it) => it.s === slot).map((it) => ({ it, p: power({ ...u.eq, [slot]: it.id! }) })).sort((a, b) => b.p - a.p).slice(0, each).map(({ it }): Change => ({
+      on: [`${u.id}${slot}`, `it${it.id}`],
+      make: (now) => now.some((x) => Object.values(x.eq).includes(it.id!)) ? null : now.map((x) => (x.id === u.id ? { ...x, eq: { ...x.eq, [slot]: it.id! } } : x)),
+    })));
+  })];
 }
 
 /** Todos os outros pares de habilidades de cada herói. A que continua fica no mesmo espaço. */

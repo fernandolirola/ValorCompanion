@@ -77,7 +77,12 @@ body:not(.rp-mkmore) #panel .mk-fbar > .btn[data-act="mkRefresh"] { display: inl
 body.vn #panel .grid.items .icard > .vc-g { grid-column: 1 / -1; grid-row: 5; width: 100%; }
 body:not(.vn) .icard > .vc-g { position: absolute; left: 6px; right: 6px; bottom: 24px; }
 body:not(.vn) .icard:has(> .vc-g) > .il { padding-bottom: 40px; }
-.mkc-p[data-vcu]::before { content: attr(data-vcu); display: block; color: #6fe39a; font: 700 12px/16px var(--font-body, system-ui), sans-serif; }
+.mkc-p[data-vcu]::before { content: attr(data-vcu); display: block; color: #a9a3c4; font: 600 12px/16px var(--font-body, system-ui), sans-serif; }
+.mkc-p.vc-cheap[data-vcu]::before { color: #6fe39a; font-weight: 700; }
+.vc-m { display: grid; gap: 4px; margin-top: 4px; color: #c9c2e6; font: 600 12px/16px var(--font-body, system-ui), sans-serif; text-align: left; }
+.vc-m span { display: flex; justify-content: space-between; gap: 12px; }
+.vc-m b { color: #fff; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mkm > .vc-m, .im-top + .vc-m { margin: 10px 0; padding: 8px 12px; border: 1px solid #3a3358; border-radius: 6px; font-size: 14px; line-height: 20px; }
 
 /* Selo do herói sobre o retrato da equipe. */
 .tmc { position: relative; }

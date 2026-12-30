@@ -22,18 +22,17 @@ await page.waitForTimeout(300);
 const text = await panel.innerText();
 assert.match(text, /Normal · M2-F9\s+520 ouro\/min \(\+30%\)/);
 assert.match(text, /Normal · M1-F10\s+110 EXP\/min \(\+22,2%\)/);
-assert.match(text, /Equipar\s*poder[\s\S]* em [\s\S]*%/);
+assert.match(text, /Equipar\s*\d+ trocas? para testar\s*Testar/);
 assert.match(text, /Refinar[\s\S]*fragmentos em média/);
 console.log("ok conselhos");
 
-const shown = /Equipar\s*poder\n(.+) em (\S+)\n\+([\d,]+)%/.exec(text);
-const real = await page.evaluate(([item, who]) => {
-  const V = window.__vi, S = V.S, party = S.party.map((id) => S.heroes.find((h) => h.id === id)), power = party.reduce((a, h) => a + V.heroCalc(h).power, 0);
-  const h = party.find((x) => V.AGENTS[x.a].name === who);
-  return S.items.filter((i) => !i.eq && V.itemNm(i) === item).map((i) => ((V.heroCalc({ ...h, eq: { ...h.eq, [i.s]: i.id } }).power - V.heroCalc(h).power) / power) * 100);
-}, [shown[1], shown[2]]);
-assert.ok(real.some((v) => Math.abs(v - parseFloat(shown[3].replace(",", "."))) < 0.06), `${shown[0]}: ${real}`);
-console.log("ok ganho igual ao do jogo");
+await panel.getByRole("button", { name: "Testar", exact: true }).click(); await panel.locator(".simrun").waitFor(); await panel.locator(".simrun").waitFor({ state: "hidden", timeout: 60000 });
+const tried = await panel.innerText(); assert.doesNotMatch(tried, /para testar/);
+const shown = [...(await panel.locator("section", { has: page.getByRole("heading", { name: /^Equipar$/ }) }).last().innerText()).matchAll(/^(.+) em (?!batalha)(\S+)$/gm)].map((m) => [m[1], m[2]]);
+assert.ok(shown.length > 0, tried); assert.match(tried, /Força em batalha\n\+[\d,]+%/);
+const owned = await page.evaluate((l) => { const V = window.__vi; return l.filter(([it, who]) => !V.S.items.some((i) => V.itemNm(i) === it) || !V.S.party.some((id) => V.AGENTS[V.S.heroes.find((h) => h.id === id).a].name === who)); }, shown);
+assert.deepEqual(owned, []);
+console.log(`ok teste em batalha: ${shown.length} trocas aprovadas`);
 await page.screenshot({ path: "dist-preview/conselhos.png" });
 
 const clicks = await page.evaluate(() => { const V = window.__vi; return { cur: V.S.prog.cur, party: V.S.party.length, eq: V.S.items.filter((i) => i.eq).length }; });

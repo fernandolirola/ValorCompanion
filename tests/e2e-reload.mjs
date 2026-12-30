@@ -9,7 +9,7 @@ await seed(page); await page.addStyleTag({ content: "#nhOv { display: none !impo
 const ext = page.locator("#valorcompanion"), go = ext.getByRole("button", { name: "Aplicar conselhos" });
 await page.waitForTimeout(1500); await page.evaluate(() => window.__vi.closeModal());
 await page.keyboard.press("Alt+KeyQ"); await ext.getByRole("tab", { name: "Conselhos" }).click();
-await go.click(); await ext.getByText(/^1 de \d+/).waitFor({ timeout: 20000 });
+await go.click(); await ext.getByText(/^1 de \d+/).waitFor({ timeout: 70000 });
 
 // Recarrega a extensão no meio da aplicação, com o jogo aberto.
 const admin = await ctx.newPage(); await admin.goto("chrome://extensions");

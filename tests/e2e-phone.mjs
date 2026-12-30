@@ -11,6 +11,7 @@ await ext.locator(".open").click(); await ext.getByRole("tab", { name: "Conselho
 await ext.locator(".adv.see button").first().waitFor(); await page.screenshot({ path: "dist-preview/celular-conselhos.png" });
 const small = await ext.locator(".panel button").evaluateAll((l) => l.filter((b) => b.getClientRects().length && b.getBoundingClientRect().height < 44).map((b) => b.textContent));
 assert.deepEqual(small, [], "botão pequeno para o dedo");
+await ext.getByRole("button", { name: "Testar", exact: true }).click(); await ext.locator(".simrun").waitFor(); await ext.locator(".simrun").waitFor({ state: "hidden", timeout: 60000 });
 await ext.locator(".panel section", { has: page.getByRole("heading", { name: /^Equipar/ }) }).locator('.adv.see button[aria-label*=" em "]').first().click();
 for (let i = 0; i < 4; i++) {
   await page.waitForFunction((n) => { const e = document.querySelector("[data-vc-see]"); return e && `${e.className}${e.dataset.act}` !== n; }, path.at(-1) ?? "");

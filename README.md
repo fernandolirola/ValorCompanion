@@ -6,9 +6,10 @@ Extensão de Chrome para o [VALOR IDLE](https://valoridle.com.br). Mostra se um 
 
 - **Itens**: qualidade, faixa de cada atributo e nota por função. Filtros destacam o que você procura.
 - **Heróis**: Potencial nas telas em que o jogo não mostra.
-- **Conselhos**: onde farmar, quem treinar e o que equipar, refinar ou vender. Usa as builds de mapa do jogo para as habilidades.
+- **Conselhos**: onde farmar, quem treinar e o que equipar, refinar ou vender. Usa as builds de mapa do jogo para as habilidades e testa os itens em batalha simulada.
 - **Aplicar conselhos**: clica por você para trocar heróis, itens, pets e habilidades. O botão Desfazer volta a equipe para como estava.
-- **Simular batalhas**: testa equipe e habilidades no mapa, na Torre, nas masmorras e na Travessia.
+- **Simular batalhas**: testa equipe, itens e habilidades no mapa, na Torre, nas masmorras e na Travessia.
+- **Preços**: mostra quanto você pagou e estima o preço de itens, heróis e pets pelos anúncios do Mercado.
 - **Sniper**: avisa quando um anúncio na tela do Mercado bate com o seu alvo, em ouro ou diamante.
 - **Metas e avisos**: tempo até a meta, baú pronto, mochila cheia e boost acabando.
 

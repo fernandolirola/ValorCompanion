@@ -1,5 +1,6 @@
 import { advise, itemName, type Kept, type Save } from "./advice";
 import { PET_NAME } from "./gamedata";
+import { missing, wear, type Tested } from "./gear";
 import { skillSteps } from "./goto";
 import type { Item } from "./item";
 import { nameOf, type Hero } from "./power";
@@ -11,21 +12,15 @@ export type Plan = { steps: Step[]; end: Save };
 const CYCLES = 5, ROUNDS = 12;
 const pause = () => new Promise<void>((r) => setTimeout(r));
 
-function wear(s: Save, hero: Hero, item: Item) {
-  const it = item as Item & { eq?: number }, from = s.heroes.find((h) => h.id === it.eq), old = s.items.find((x) => x.id === hero.eq[it.s]) as typeof it | undefined;
-  if (from) delete from.eq[it.s];
-  if (old) old.eq = 0;
-  it.eq = hero.id; hero.eq[it.s] = it.id!;
-}
-
 const equip = (hero: Hero, item: Item): Step => ({ label: `${itemName(item)} em ${nameOf(hero)}`, clicks: [
   `#partyBar [data-act="hero"][data-id="${hero.id}"]`,
   `#modal [data-act="slot"][data-id="${hero.id}"][data-slot="${item.s}"]`,
   `#modal [data-act="equipTo"][data-id="${item.id}"][data-h="${hero.id}"]:not([disabled])`,
 ] });
 
+/** Com test, só entram os itens que venceram em batalha. Sem ele, os que a conta do Poder escolhe. */
 /** Refaz os conselhos numa cópia depois de cada mudança, porque o save do jogo demora a chegar ao disco. */
-export async function planAdvice(save: Save, kept: Kept = {}): Promise<Plan> {
+export async function planAdvice(save: Save, kept: Kept = {}, test?: (s: Save) => Promise<Tested | null>): Promise<Plan> {
   const s = structuredClone(save);
   const steps: Step[] = [];
   // O conselho pode vir do cache de teamOf, com os objetos do save lido. Só os da cópia podem mudar.
@@ -56,7 +51,8 @@ export async function planAdvice(save: Save, kept: Kept = {}): Promise<Plan> {
     }
     // Uma peça pode mudar de lugar várias vezes na conta. No jogo, só o resultado final é clicado.
     const before = new Map(s.heroes.map((h) => [h.id, { ...h.eq }])), put = (h: Hero, it: Item) => wear(s, mine(h), own(it));
-    for (let round = 0; round < ROUNDS; round++) {
+    if (test && !cycle) for (const e of missing(s, await test(structuredClone(s)))) put(e.hero, e.item);
+    for (let round = 0; !test && round < ROUNDS; round++) {
       const a = await next();
       if (!a || !(a.outfits.length + a.equips.length)) break;
       for (const o of a.outfits) for (const item of o.swaps) put(o.hero, item);
