@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "ValorCompanion",
+  "version": "0.6.0",
+  "description": "Qualidade, faixas, filtros, conselhos, simulações, metas e sniper de mercado no VALOR IDLE.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    { "matches": ["https://valoridle.com.br/*"], "js": ["content.js"], "css": ["page.css"], "run_at": "document_idle" }
+  ],
+  "sandbox": { "pages": ["sim.html"] },
+  "content_security_policy": { "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:" },
+  "web_accessible_resources": [{ "resources": ["sim.html"], "matches": ["https://valoridle.com.br/*"] }],
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}

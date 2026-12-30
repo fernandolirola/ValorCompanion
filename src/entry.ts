@@ -1,0 +1,123 @@
+import { makeAlerts } from "./alerts";
+import { cleanRules } from "./filter";
+import { cleanAims, type Aim } from "./goals";
+import { cleanBefore, type Before } from "./goto";
+import { cleanHistory, record } from "./history";
+import { cleanTargets } from "./market";
+import { makePrices } from "./prices";
+import { teamOf } from "./team";
+import type { Kept } from "./advice";
+import { savedAccount, savedGame, savedItems } from "./save";
+import { CARDS, HEROES, itemOf } from "./scan";
+import { h } from "./ui/dom";
+import { paint, paintHeroes, type Options } from "./ui/marks";
+import { makePanel, type State } from "./ui/panel";
+import { makeNotice } from "./ui/notice";
+import { makeSniper } from "./ui/sniper";
+import { makeGuide } from "./ui/guide";
+import { CSS } from "./ui/styles";
+import { place, tooltipBody } from "./ui/tooltip";
+
+const DEFAULTS: Options = { marks: true, tips: true, dim: true, sound: true, alerts: true, bag: true, boost: true };
+
+async function start() {
+  const saved = await chrome.storage.local.get(["opt", "rules", "targets", "seen", "prices", "history", "before", "aims", "kept"]);
+  const prices = makePrices(saved.prices, (rows) => void chrome.storage.local.set({ prices: rows })), history = cleanHistory(saved.history), undo = cleanBefore(saved.before), aims = cleanAims(saved.aims);
+  const saveAims = (a: Aim[]) => { aims[savedAccount()] = a; void chrome.storage.local.set({ aims }); };
+  const keep = (b: Before | null) => { if (b) undo[savedAccount()] = b; else delete undo[savedAccount()]; void chrome.storage.local.set({ before: undo }); };
+  const kept = (saved.kept ?? {}) as Record<string, Kept>, saveKept = (k: Kept) => { kept[savedAccount()] = { ...kept[savedAccount()], ...k }; void chrome.storage.local.set({ kept }); };
+  const state: State = { opt: { ...DEFAULTS, ...(saved.opt as Partial<Options>) }, rules: cleanRules(saved.rules), targets: cleanTargets(saved.targets) };
+
+  const host = h("div", { id: "valorcompanion" }), root = host.attachShadow({ mode: "open" });
+  const tip = h("div", { className: "float", role: "tooltip" });
+  let writing = 0;
+  const scan = (cards?: Iterable<HTMLElement>) => { if (!cards) paintHeroes(state.opt.marks); sniper.update(paint(state.rules, state.targets, state.opt, prices, cards), !cards); ui.tick(); settleSoon(); };
+  // A conta dos conjuntos é longa, então roda aos poucos nas folgas do navegador.
+  let settling = false;
+  const settleSoon = () => {
+    const game = settling || !state.opt.marks ? null : savedGame(), team = game && teamOf(game);
+    if (!team || team.settled()) return;
+    settling = true;
+    requestIdleCallback((time) => {
+      settling = false;
+      do team.work(); while (!team.settled() && time.timeRemaining() > 15);
+      team.settled() ? scan() : settleSoon();
+    }, { timeout: 2000 });
+  };
+  const changed = () => {
+    scan();
+    clearTimeout(writing);
+    writing = window.setTimeout(() => void chrome.storage.local.set({ opt: state.opt, rules: state.rules, targets: state.targets }), 300);
+  };
+  const sniper = makeSniper({
+    seen: Array.isArray(saved.seen) ? saved.seen.map(String) : [], save: (seen) => void chrome.storage.local.set({ seen }),
+    sound: () => state.opt.sound, editing: () => ui.editing(),
+  });
+  const guide = makeGuide(), notice = makeNotice(), ready = makeAlerts();
+  const ui = makePanel({ state, items: () => savedItems().values(), game: savedGame, days: () => history[savedAccount()] ?? [], pricesReady: () => prices.size() >= 30, onScreen: sniper.count, changed, aims: () => aims[savedAccount()] ?? [], saveAims, before: () => undo[savedAccount()] ?? null, keep, kept: () => kept[savedAccount()] ?? {}, saveKept, see: guide.start, stopSee: guide.stop });
+  root.append(h("style", {}, CSS), h("div", { className: "root" }, ui.button, h("div", { className: "stack" }, notice.box, sniper.box), ui.panel, tip));
+  document.body.append(host);
+  // O jogo tem atalhos de teclado; o que se digita no painel fica no painel.
+  for (const ev of ["keydown", "keyup", "keypress"]) host.addEventListener(ev, (e) => e.stopPropagation());
+  document.addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && e.code === "KeyQ") { e.preventDefault(); ui.toggle(); } });
+
+  let over: Element | null = null;
+  const hide = () => { over = null; tip.classList.remove("on"); };
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch" || !state.opt.tips) return hide();
+    const el = (e.target as Element).closest?.<HTMLElement>(CARDS) ?? null;
+    if (el && el === over) return place(tip, el, e.clientX);
+    const it = el && itemOf(el, savedItems());
+    if (!el || !it || el.querySelector("[data-vcr]")) return hide();
+    over = el;
+    tip.replaceChildren(tooltipBody(it, state.rules));
+    place(tip, el, e.clientX);
+    tip.classList.add("on");
+    // A dica do jogo pode abrir depois da nossa.
+    requestAnimationFrame(() => { if (over === el) place(tip, el, e.clientX); });
+  });
+  document.addEventListener("pointerdown", hide, true);
+  document.documentElement.addEventListener("pointerleave", hide);
+  addEventListener("scroll", hide, true);
+
+  let queued = 0;
+  const later = () => { queued ||= window.setTimeout(() => {
+    queued = 0;
+    if (over && !over.isConnected) hide();
+    if (!document.hidden) scan();
+  }, 1000); };
+  new MutationObserver((list) => {
+    // Roda antes de o navegador desenhar, então o selo não pisca quando o jogo refaz o painel.
+    const fresh = new Set<HTMLElement>(), heroes = new Set<HTMLElement>();
+    for (const m of list) for (const n of m.addedNodes) if (n instanceof HTMLElement && !n.matches(".vc-q, .vc-l, .vc-g")) {
+      const card = n.closest<HTMLElement>(CARDS);
+      if (card) fresh.add(card);
+      for (const c of n.querySelectorAll<HTMLElement>(CARDS)) fresh.add(c);
+      const hero = n.closest<HTMLElement>(HEROES);
+      if (hero) heroes.add(hero);
+      for (const c of n.querySelectorAll<HTMLElement>(HEROES)) heroes.add(c);
+    }
+    if (heroes.size) paintHeroes(state.opt.marks, heroes);
+    if (fresh.size) scan(fresh);
+    guide.mark();
+    // O save chega ao disco depois da tela; a passada geral corrige o que ficou para trás.
+    later();
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("visibilitychange", later);
+
+  let read: ReturnType<typeof savedGame> = null;
+  const follow = () => {
+    const game = savedGame();
+    if (!game || game === read) return;
+    read = game;
+    const { opt } = state, on = { chest: opt.alerts, bag: opt.bag, boost: opt.boost };
+    const news = ready(game).filter((n) => on[n.kind]).map((n) => n.text), days = record(history[savedAccount()] ?? [], game);
+    if (news.length) notice.show(news, opt.sound);
+    if (days) { history[savedAccount()] = days; void chrome.storage.local.set({ history }); ui.tick(); }
+  };
+  setInterval(follow, 5000);
+  follow();
+  later();
+}
+
+void start();
