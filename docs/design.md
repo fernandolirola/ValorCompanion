@@ -16,6 +16,7 @@ mais a qualidade que o jogo só mostra na tela de combinar.
 ## Comportamento
 - **Qualidade**: mesma conta e mesmos nomes da Forja (`itemQual` e `POT_TIERS` do jogo).
 - **Faixas no item**: cada atributo mostra a faixa já com o refino e uma barra com a posição do valor dentro dela.
+- **Hidra, Infinito e Travessia**: as peças têm atributos e efeitos 20% maiores, então a faixa, a qualidade e a nota comparam com o melhor da própria coleção. O preço normal delas é separado do das peças comuns.
 - **Dica**: aparece ao passar o mouse onde o jogo não lista os atributos, como na Forja e nos equipamentos do herói.
 - **Nota por função**: 0 a 100, comparada ao melhor item possível da mesma raridade e do mesmo tipo, com os pesos do jogo.
 - **Selo**: qualidade em cada item do inventário, Forja, equipamento, baús e mercado. Nos cartões, também a melhor função.

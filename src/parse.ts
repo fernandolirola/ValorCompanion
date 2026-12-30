@@ -1,3 +1,4 @@
+import { boostOf } from "./gamedata";
 import type { Effect, Extra, Item } from "./item";
 import { EFFECTS, MODS, RARITIES, REFINE, STATS, STAT_NAME, type Slot } from "./rules";
 
@@ -31,12 +32,12 @@ function effectOf(line: string, bon: number): Effect | null {
   return null;
 }
 
-function statOf(line: string, r: number, bon: number): [string, number] | null {
+function statOf(line: string, r: number, bon: number, boost: number): [string, number] | null {
   for (const [k, re] of STAT_RE) {
     const m = re.exec(line);
     if (!m) continue;
     const { min, max } = RARITIES[r];
-    for (let v = min; v <= max; v++) if (Math.round(v * (1 + bon)) === +m[1]) return [k, v];
+    for (let n = min; n <= max; n++) { const v = Math.round(n * boost); if (Math.round(v * (1 + bon)) === +m[1]) return [k, v]; }
     return [k, +m[1] / (1 + bon)];
   }
   return null;
@@ -52,14 +53,14 @@ export function parseItem(title: string, r: number, lines: string[]): Item | nul
   for (const raw of lines) {
     const line = raw.trim().replace(/\s+/g, " ");
     if (line.startsWith("\u2605 ")) {
-      const t = line.slice(2), a = statOf(t, r, 0), e = effectOf(t, 0);
+      const t = line.slice(2), a = statOf(t, r, 0, 1), e = effectOf(t, 0);
       if (a) x = { t: "st", k: a[0], v: a[1] };
       else if (e) x = { t: "idl", ...e };
       else return null;
       continue;
     }
     if (line.startsWith("Único · ")) { uq = "sync"; continue; }
-    const a = statOf(line, r, bon);
+    const a = statOf(line, r, bon, boostOf(name));
     if (a) { st[a[0]] = a[1]; continue; }
     const mod = MOD_RE.find(([, , re]) => re.test(line));
     if (mod) { const v = mod[2].exec(line)![1]; md[mod[0]] = mod[1] ? +v : undo(v, bon); continue; }

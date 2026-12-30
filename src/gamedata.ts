@@ -211,3 +211,8 @@ export const BUILDS: Record<string, Build> = {
   "Zora": { ab: [0, 1], names: ["Corrente Vital", "Para-raios"], st: ["sup", "def", "as"], set: ["sagrado"], rel: ["abilPow", "cdr"], idol: ["healPow", "shieldPow"], note: "" },
   "Nymera": { ab: [0, 3], names: ["Pele de Ursa", "Vigília da Coruja"], st: ["def", "atk", "ms"], set: ["bastiao"], rel: ["buffDur", "cdr"], idol: ["thorns", "dmgRed"], note: "+21% no mapa contra a build padrão (farm +1%)" },
 };
+
+/** Conjuntos da Loja do Abismo: não combinam e têm atributos e efeitos 20% maiores, menos a linha extra do refino. */
+export const EXCLUSIVE = ["hidra", "infinito", "travessia"], EXCLUSIVE_BOOST = 1.2;
+const BOOSTED = new Set(EXCLUSIVE.flatMap((k) => SETS[k].items));
+export const boostOf = (name: string) => (BOOSTED.has(name) ? EXCLUSIVE_BOOST : 1);

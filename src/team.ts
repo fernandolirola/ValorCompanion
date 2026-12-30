@@ -1,3 +1,4 @@
+import { EXCLUSIVE } from "./gamedata";
 import type { Save } from "./advice";
 import { refineOf, type Item } from "./item";
 import { familyOf, hasUncounted, heroPower, known, type Hero, type Pet } from "./power";
@@ -143,7 +144,7 @@ export function bestGain(t: Team, it: Item): Gain | null {
 }
 
 export type Use = "sell" | "fuse" | "list";
-export const EXCLUSIVE = ["hidra", "infinito", "travessia"], FUSE_TOP = 5, FUSE_SIZE = 4;
+export const FUSE_TOP = 5, FUSE_SIZE = 4;
 const uses = new WeakMap<Team, Map<number, Use>>();
 
 /** Itens soltos que não melhoram nenhum herói das suas equipes, nem com o mesmo refino do item atual. Quem tem efeito fora do Poder não entra. */

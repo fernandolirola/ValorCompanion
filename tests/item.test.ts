@@ -21,6 +21,17 @@ test("mítico com 3 de 4 atributos perde os 30% da quantidade de linhas", () => 
   assert.equal(quality({ s: "arma", r: 5, nm: "x", st: { atk: 30, def: 30, as: 30, crit: 30 } }), 100);
 });
 
+test("Hidra, Infinito e Travessia usam faixas 20% maiores, menos na linha extra", () => {
+  // Garras da Hidra +5 vistas no jogo: 36, 42, 37 e 40.
+  const claws: Item = { s: "teclado", r: 5, nm: "Garras da Hidra", rf: 5, st: { def: 31, ms: 36, crit: 32, sup: 34 } };
+  assert.deepEqual(lineInfo(claws).map((l) => [l.key, l.value, l.lo, l.hi, l.pos, l.known]).sort(), [["crit", "37", "36", "42", 0.25, true], ["def", "36", "36", "42", 0, true], ["ms", "42", "36", "42", 1, true], ["sup", "40", "36", "42", 0.5, true]]);
+  assert.equal(quality(claws), 61);
+  assert.ok(roleScores(claws)!.tank > 0);
+  assert.equal(quality({ ...claws, nm: "Botas Aladas" }), null);
+  const extra = lineInfo({ ...claws, rf: 6, x: { t: "st", k: "atk", v: 30 } }).at(-1)!;
+  assert.deepEqual([extra.lo, extra.hi, extra.pos], ["26", "30", 1]);
+});
+
 test("golpes extras são fixos e ficam fora da conta", () => {
   const helm: Item = { s: "habilidade", r: 4, nm: "x", md: { extraHits: 2, abilPow: 0.345 } };
   assert.equal(quality(helm), 100);

@@ -1,4 +1,5 @@
 import { quality, refineOf } from "./item";
+import { boostOf } from "./gamedata";
 import type { Listing } from "./market";
 
 /** [anúncio, grupo, nome ou tipo, qualidade, preço, dia] */
@@ -10,7 +11,8 @@ export function priceKey(l: Listing): { group: string; sub: string; q: number } 
   if (q == null) return null;
   // Refino alto muda o preço, então +0 a +3, +4 a +6 e +7 a +9 não se misturam.
   const rf = l.item ? Math.floor(Math.max(0, refineOf(l.item) - 1) / 3) : 0;
-  return { group: `${l.kind}|${l.r}|${rf}|${l.cur}`, sub: l.item?.s ?? l.name, q };
+  // Hidra, Infinito e Travessia são mais fortes que as peças comuns da mesma raridade.
+  return { group: `${l.kind}|${l.r}|${rf}|${l.cur}${l.item && boostOf(l.item.nm) > 1 ? "|x" : ""}`, sub: l.item?.s ?? l.name, q };
 }
 
 const median = (n: number[]) => { const s = n.sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };

@@ -12,12 +12,22 @@ const L = await import(pathToFileURL(out).href);
 
 const { ctx, page } = await openGame();
 const g = await page.evaluate(() => {
-  const V = window.__vi, items = [];
+  const V = window.__vi, items = [], boosted = [];
   for (let r = 0; r < V.RAR.length; r++) for (const s of V.SLOTS) for (let i = 0; i < 1000; i++) {
     const it = V.genItem(s, r);
     it.rf = i % 10;
     if (it.rf >= V.RF_XLV) it.x = V.rfExtraRoll(it);
     items.push({ it: JSON.parse(JSON.stringify(it)), q: V.itemQual(it).p, lines: V.itemLines(it), name: V.itemNm(it), scores: it.md ? null : Object.fromEntries(Object.keys(V.ROLE_W).map((k) => [k, V.itemScoreFor(it, k)])) });
+  }
+  // A nota do jogo não conhece o aumento destes conjuntos, então a conferência usa a da peça antes dele.
+  for (const [make, k] of [[V.genHydraItem, V.HY_K], [V.genInfItem, V.IN_K], [V.genTvItem, V.TV_K]]) for (let r = 0; r < V.RAR.length; r++) for (const s of V.SLOTS) for (let i = 0; i < 100; i++) {
+    const it = make(s, r), plain = structuredClone(it);
+    it.rf = i % 10;
+    if (it.rf >= V.RF_XLV) it.x = V.rfExtraRoll(it);
+    for (const key in plain.st) plain.st[key] = Math.round(plain.st[key] / k);
+    for (const key in plain.md) if (key !== "extraHits") plain.md[key] /= k;
+    for (const e of plain.idl ?? []) e.v /= k;
+    boosted.push({ it: JSON.parse(JSON.stringify(it)), q: V.itemQual(plain).p, lines: V.itemLines(it), name: V.itemNm(it), scores: it.md ? null : {} });
   }
   const byslot = V.SLOTS.map((s) => items.filter((x) => x.it.s === s).map((x) => x.it)), any = (l) => l[Math.floor(Math.random() * l.length)];
   const heroes = Array.from({ length: 4000 }, (_, i) => {
@@ -42,7 +52,7 @@ const g = await page.evaluate(() => {
     levels, heroes, stages, towers: Array.from({ length: 300 }, (_, i) => V.twRec(V.twFloor(i + 1))), dungeons: V.DUNGEON_STAGE.map((d) => V.CAL.refPow[d] * V.mapMul(d, "dungeon")), nextDungeon: [0, 4, 9].map((n) => V.dunNextLvC(n)),
     fuse: [V.FUSE.P, V.FUSE.N, V.FUSE.SERVER_R], pets: V.PET_NAMES, chests: [V.CHESTS.dourado.name, V.CHESTS.vermelho.name], exclusive: Object.values(V.ITEM_NAMES).flat().filter((n) => V.isExclSet({ nm: n })).map((n) => V.ITEM_FAM[n]).filter((k, i, l) => l.indexOf(k) === i).sort(),
     sets: Object.entries(V.SETS).map(([k, x]) => [k, x.t]), shown: Object.values(V.ITEM_NAMES).flat().map((n) => [n, V.inm(n)]), agents: V.AGENTS.map((a) => [a.name, a.role]), builds: V.AGENTS.map((a, i) => { const t = V.bldTab({ a: i }).map; return [a.name, { ab: t.ab, names: t.ab.map((k) => a.abil[k].n), st: t.st, set: t.set, rel: t.rel, idol: t.idol, note: t.base ? "" : t.m }]; }), forge: { frag: V.RF.FRAG, chance: V.RF.P, pity: V.RF.PITY, gold: V.RF.GOLD, goldRarity: V.RF.GOLDR },
-    items, prices: prices.map((p) => [p, V.fmt(p)]), roles: Object.entries(V.ROLES).map(([k, r]) => [k, r.name]),
+    items: [...items, ...boosted], prices: prices.map((p) => [p, V.fmt(p)]), roles: Object.entries(V.ROLES).map(([k, r]) => [k, r.name]),
     names: Object.entries(V.ITEM_NAMES).flatMap(([s, l]) => l.map((n) => [s, V.inm(n)])),
     tables: {
       rarities: V.RAR.map((r) => ({ name: r.name, color: r.color, min: r.imin, max: r.imax, lines: r.lines })),
@@ -87,7 +97,7 @@ if (!isDeepStrictEqual(g.exclusive, L.EXCLUSIVE)) bad.push(`conjuntos que não c
 const core = (i) => [i.st, i.md, i.idl, i.x];
 for (const { it, q, lines, name, scores } of g.items) {
   const id = `${name} r${it.r} ${JSON.stringify(core(it))}`, p = L.parseItem(name, it.r, lines);
-  if (L.quality(it) !== q) bad.push(`qualidade ${L.quality(it)} no lugar de ${q}: ${id}`);
+  if (L.boostOf(it.nm) > 1 ? L.quality(it) == null || Math.abs(L.quality(it) - q) > 1 : L.quality(it) !== q) bad.push(`qualidade ${L.quality(it)} no lugar de ${q}: ${id}`);
   if (!isDeepStrictEqual(L.itemLines(it), lines)) bad.push(`linhas ${JSON.stringify(L.itemLines(it))} no lugar de ${JSON.stringify(lines)}`);
   if (!p || !isDeepStrictEqual(core(p), core(it))) bad.push(`leitura da tela: ${id} virou ${JSON.stringify(p && core(p))}`);
   if (scores && Object.values(L.roleScores(it)).some((v) => !(v > 0 && v <= 100))) bad.push(`nota por função: ${id}`);
